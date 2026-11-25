@@ -7,8 +7,25 @@ async function loadUsers() {
     const q = $('user-search').value.trim();
     const params = { userEmail: tenant?.adminEmail || user?.email };
     if (q) params.query = q;
-    const r = await api('GET', '/gws/list-users?' + new URLSearchParams(params));
-    domainUsers = r.users || [];
+    // Page through the whole list: the server caps each response (default 500, max 2000).
+    const PAGE = 1000;
+    let all = [], offset = 0, pageToken = '';
+    for (;;) {
+      const p = Object.assign({}, params, { limit: PAGE, offset: offset });
+      if (pageToken) p.pageToken = pageToken;
+      const r = await api('GET', '/gws/list-users?' + new URLSearchParams(p));
+      const batch = r.users || [];
+      all = all.concat(batch);
+      if (r.fromCache) {
+        offset += batch.length;
+        if (!batch.length || offset >= (r.total || 0)) break;
+      } else {
+        // Directory API fallback (cache never synced): follow nextPageToken
+        pageToken = r.nextPageToken || '';
+        if (!pageToken) break;
+      }
+    }
+    domainUsers = all;
     renderUsers();
   } catch(e) {
     showError('users-error', e.message);

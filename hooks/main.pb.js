@@ -365,6 +365,7 @@ routerAdd("POST", "/gws/sync-users", (e) => {
         }
     }
     var total = 0, pageToken = "";
+    var syncStart = new Date().toISOString();
     do {
         var url = "https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=500&orderBy=email&projection=full";
         if (pageToken) url += "&pageToken=" + encodeURIComponent(pageToken);
@@ -401,8 +402,20 @@ routerAdd("POST", "/gws/sync-users", (e) => {
         }
         pageToken = result.nextPageToken || "";
     } while (pageToken);
-    h.auditLog(u.id, "users.sync", u.email || u.id, { total: total, domain: dom });
-    e.json(200, { ok: true, action: "synced", total: total });
+    // Prune users that were not seen this run (deleted/suspended in Google). Only
+    // reached when every page was fetched (googleApiCall throws otherwise), and
+    // skipped if nothing synced so a bad response can't wipe the cache.
+    var removed = 0;
+    if (total > 0) {
+        try {
+            var stale = $app.findRecordsByFilter("domainUsers", 'lastSynced < "' + syncStart + '" || lastSynced = ""', "", 10000, 0);
+            for (var si = 0; si < stale.length; si++) {
+                try { $app.delete(stale[si]); removed++; } catch (delErr) { console.error("sync-users prune failed for", stale[si].get("primaryEmail"), delErr.message); }
+            }
+        } catch (pruneErr) { console.error("sync-users prune query failed:", pruneErr.message); }
+    }
+    h.auditLog(u.id, "users.sync", u.email || u.id, { total: total, removed: removed, domain: dom });
+    e.json(200, { ok: true, action: "synced", total: total, removed: removed });
 });
 
 // Delegation: list
@@ -880,6 +893,7 @@ routerAdd("POST", "/gws/signature", (e) => {
             e.json(200, { ok: true, action: "updated", sendAsEmail: resolved }); return;
         }
         if (act === "bulkApply") {
+            if (!h.requireAdmin(e, u)) return;   // bulk work is admin-only: see DEVELOPMENT.md
             if (!b.templateId || !b.userEmails || !Array.isArray(b.userEmails) || b.userEmails.length === 0) {
                 e.json(400, { error: "templateId and userEmails[] required" }); return;
             }

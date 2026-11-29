@@ -1113,7 +1113,7 @@ routerAdd("POST", "/gws/setup-gcp-project", (e) => {
     pid = String(pid).trim();
     var gh = { "Authorization": "Bearer " + tok, "Content-Type": "application/json" };
     try {
-        try { $http.send({ url: "https://serviceusage.googleapis.com/v1/projects/" + encodeURIComponent(pid) + "/services:batchEnable", method: "POST", body: JSON.stringify({ serviceIds: ["admin.googleapis.com", "gmail.googleapis.com"] }), headers: gh, timeout: 30 }); } catch (_) {}
+        try { $http.send({ url: "https://serviceusage.googleapis.com/v1/projects/" + encodeURIComponent(pid) + "/services:batchEnable", method: "POST", body: JSON.stringify({ serviceIds: ["admin.googleapis.com", "gmail.googleapis.com", "drive.googleapis.com"] }), headers: gh, timeout: 30 }); } catch (_) {}
         var saId = "gws-admin-sa", saEmail = saId + "@" + pid + ".iam.gserviceaccount.com";
         try {
             var sr = $http.send({ url: "https://iam.googleapis.com/v1/projects/" + encodeURIComponent(pid) + "/serviceAccounts", method: "POST",

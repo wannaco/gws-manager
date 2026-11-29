@@ -81,6 +81,7 @@ echo -e "${YELLOW}Step 2/5: Enabling APIs...${NC}"
 gcloud services enable admin.googleapis.com
 gcloud services enable gmail.googleapis.com
 gcloud services enable calendar-json.googleapis.com
+gcloud services enable drive.googleapis.com
 echo -e "${GREEN}✓ APIs enabled${NC}"
 
 # Step 3: Create service account
@@ -168,7 +169,7 @@ if command -v cloudshell &> /dev/null; then
     cloudshell download "$KEY_FILE" || true
 fi
 
-SCOPES_CSV="https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.group.readonly,https://www.googleapis.com/auth/calendar"
+SCOPES_CSV="https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.group.readonly,https://www.googleapis.com/auth/calendar,https://www.googleapis.com/auth/drive.metadata.readonly"
 
 # Summary
 echo ""

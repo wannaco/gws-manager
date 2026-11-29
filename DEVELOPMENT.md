@@ -394,6 +394,19 @@ This is how the bulk worker was tested: a local server speaking the Gmail error
 shapes (403 `userRateLimitExceeded`, `Retry-After`, permission errors) plus a
 `SIGKILL` mid-run to prove resumption.
 
+### Drive exposure end-to-end test
+
+`scripts/test/test_drive_exposure.py` runs the real PocketBase against
+`scripts/test/mock_google.py` (signer, token endpoint and Drive v3 in one file)
+with a throwaway data dir. The worker is a once-a-minute cron, so a full run takes
+several minutes, and the `kill` scenario waits out the 4-minute tick lock that a
+SIGKILLed tick leaves behind.
+
+```bash
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py        # all
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py main   # one
+```
+
 ---
 
 ## Testing with Playwright
@@ -523,9 +536,11 @@ gws-manager/
 │   ├── 1786000001_add_user_config_fields.js
 │   └── 1786000020_add_bulkJobs.js
 ├── hooks/
-│   └── main.pb.js              # PB hooks — every API route + the cron worker
+│   ├── main.pb.js              # PB hooks — every API route + the cron worker
+│   └── drive.pb.js             # Drive exposure routes + gws-drive-worker
 ├── lib/
 │   └── helpers.js              # Shared helpers (auth, Google API, encryption)
+│   └── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
 ├── sidecar/
 │   └── main.go                 # Go RS256 JWT signer (compiled during docker build)
 ├── scripts/                    # install / start / manage / build helpers
@@ -562,6 +577,12 @@ gws-manager/
 | POST | `/gws/bulk/schedules` | create \| update \| delete \| toggle \| runNow |
 | GET | `/gws/bulk/schedule-runs` | Recent jobs produced by one schedule |
 | GET | `/api/gws/users` | List GWS users (requires auth + tenant config) |
+| POST | `/gws/drive/scan/start` | Start a Drive exposure scan (admin only; 409 if one is running) |
+| GET | `/gws/drive/scan/status`, `/gws/drive/scans` | Scan progress / last 20 scans (admin only) |
+| POST | `/gws/drive/scan/cancel` | Cancel a queued or running scan (admin only) |
+| GET | `/gws/drive/exposure/{summary,users,drives,domains,files}` | Reports for one scan (admin only) |
+| GET | `/gws/drive/exposure/export.csv` | Same filters as `/files`, formula-safe CSV (admin only) |
+| GET/POST | `/gws/drive/settings` | Internal domains and scan retention (admin only) |
 
 ### Login Flow
 

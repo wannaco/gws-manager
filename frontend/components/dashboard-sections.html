@@ -204,6 +204,93 @@
     </div>
   </div>
 
+  <!-- ── Drive exposure (admin only) ───────────────────────────────────────── -->
+  <div id="section-drive-exposure" class="hidden fade-in">
+    <div class="gws-page-head">
+      <div>
+        <h2 class="gws-h2">Drive exposure</h2>
+        <p class="gws-sub">Files shared outside your organisation, per user and per Shared Drive.
+        Reads sharing settings only. File contents are never read.</p>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <label class="label cursor-pointer gap-1 p-0"><input id="dx-my" type="checkbox" class="checkbox checkbox-xs" checked><span class="text-xs">My Drive</span></label>
+        <label class="label cursor-pointer gap-1 p-0"><input id="dx-shared" type="checkbox" class="checkbox checkbox-xs" checked><span class="text-xs">Shared Drives</span></label>
+        <button id="dx-scan-btn" class="btn btn-primary btn-sm" onclick="startDriveScan()">Scan now</button>
+        <button id="dx-cancel-btn" class="btn btn-outline btn-sm hidden" onclick="cancelDriveScan()">Cancel</button>
+      </div>
+    </div>
+
+    <div id="dx-status" class="text-xs opacity-70 mb-2"></div>
+    <progress id="dx-progress" class="progress progress-primary w-full mb-3 hidden" value="0" max="100"></progress>
+    <div id="dx-scope-alert" class="alert alert-error text-sm hidden mb-3"></div>
+    <div id="dx-failed" class="hidden mb-3"></div>
+
+    <div id="dx-cards" class="grid gap-3 mb-4" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+
+    <div id="dx-empty" class="gws-callout mb-4 hidden">
+      <span>No scan yet. Press <b>Scan now</b>. The scan only reads who files are shared with; it does not open files. It runs in the background, so you can leave this page.</span>
+    </div>
+
+    <div id="dx-report" class="hidden">
+      <div class="tabs tabs-boxed mb-3 w-fit max-w-full overflow-x-auto flex-nowrap">
+        <a class="tab tab-active whitespace-nowrap" id="dx-tab-users" onclick="dxTab('users')">By user</a>
+        <a class="tab whitespace-nowrap" id="dx-tab-drives" onclick="dxTab('drives')">Shared Drives</a>
+        <a class="tab whitespace-nowrap" id="dx-tab-domains" onclick="dxTab('domains')">Domains</a>
+      </div>
+      <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-xl shadow-sm mb-4">
+        <table class="table table-sm table-zebra">
+          <thead id="dx-thead"></thead>
+          <tbody id="dx-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="gws-panel mb-4" id="dx-files-panel">
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h3 class="font-semibold text-sm mr-2">Files</h3>
+          <span id="dx-filter-chips" class="flex flex-wrap gap-1"></span>
+          <select id="dx-class" class="select select-bordered select-xs" onchange="dxFilter()">
+            <option value="">All classes</option>
+            <option value="public">Public on the web</option>
+            <option value="anyone_with_link">Anyone with the link</option>
+            <option value="external_user">External people</option>
+            <option value="external_domain">External domain</option>
+          </select>
+          <input id="dx-q" type="text" class="input input-bordered input-xs w-44" placeholder="Search name or address" onkeyup="if(event.key==='Enter')dxFilter()">
+          <button class="btn btn-xs btn-outline" onclick="dxFilter()">Search</button>
+          <button class="btn btn-xs btn-outline ml-auto" onclick="exportDriveCsv()">Export CSV</button>
+        </div>
+        <div class="text-xs opacity-60 mb-2" id="dx-files-note"></div>
+        <div class="overflow-x-auto">
+          <table class="table table-xs table-zebra">
+            <thead><tr><th>Name</th><th>Location</th><th>Shared as</th><th>External addresses</th><th>Modified</th></tr></thead>
+            <tbody id="dx-files-body"><tr><td colspan="5" class="opacity-50">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="flex items-center gap-2 mt-2 text-xs">
+          <button class="btn btn-xs" id="dx-prev" onclick="dxPage(-1)">‹ Prev</button>
+          <span id="dx-page-info"></span>
+          <button class="btn btn-xs" id="dx-next" onclick="dxPage(1)">Next ›</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="gws-panel">
+      <h3 class="font-semibold text-sm mb-1">Settings</h3>
+      <p class="text-xs opacity-60 mb-2">Domains treated as yours. Sharing with any other domain counts as external.
+      Add alias and secondary domains here, or they will be flagged.</p>
+      <div id="dx-domain-chips" class="flex flex-wrap gap-1 mb-2"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="dx-domain-input" type="text" class="input input-bordered input-xs w-48" placeholder="alias.example.com" onkeyup="if(event.key==='Enter')dxAddDomain()">
+        <button class="btn btn-xs btn-outline" onclick="dxAddDomain()">Add</button>
+        <button class="btn btn-xs btn-ghost" onclick="dxResetDomains()">Reset to detected</button>
+        <span class="text-xs opacity-60 ml-2">Keep results of the last</span>
+        <input id="dx-retention" type="number" min="1" max="50" class="input input-bordered input-xs w-16">
+        <span class="text-xs opacity-60">scans</span>
+        <button class="btn btn-xs btn-primary" onclick="dxSaveSettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Settings section -->
   <!-- ── Bulk Jobs: its own page ────────────────────────────── -->
   <div id="section-bulk-jobs" class="hidden fade-in">

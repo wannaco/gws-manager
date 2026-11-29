@@ -25,7 +25,7 @@ app under **Settings**.
 | | |
 |---|---|
 | GCP project | one, dedicated to this app |
-| APIs enabled | `admin.googleapis.com`, `gmail.googleapis.com`, `calendar-json.googleapis.com` |
+| APIs enabled | `admin.googleapis.com`, `gmail.googleapis.com`, `calendar-json.googleapis.com`, `drive.googleapis.com` |
 | Service account | `gws-admin-sa` |
 | Domain-wide delegation | enabled on that service account |
 
@@ -36,7 +36,7 @@ without a billing account attached.
 
 ## The OAuth scopes
 
-Six. The app requests exactly these, and DWD authorises exactly these — a mismatch
+Seven. The app requests exactly these, and DWD authorises exactly these — a mismatch
 in either direction produces `401`/`403` at run time, on the feature that needs the
 scope.
 
@@ -48,6 +48,7 @@ scope.
 | `admin.directory.user` | **Write** — adding a send-as alias (`addAlias`) |
 | `admin.directory.group.readonly` | Reading Google Group membership for targeting |
 | `calendar` | Calendar sharing (ACL) management |
+| `drive.metadata.readonly` | **Drive exposure** — lists files and who they are shared with. Metadata and permissions only: the app never reads file contents, and this scope cannot. Only the Drive exposure page needs it |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -97,20 +98,22 @@ gcloud projects create my-gws-admin --name="GWS Manager"
 gcloud config set project my-gws-admin
 ```
 
-### 2. Enable the three APIs
+### 2. Enable the four APIs
 
 Console → **APIs & Services** → **Library**, search for and enable each:
 
 - **Admin SDK API**
 - **Gmail API**
 - **Google Calendar API**
+- **Google Drive API** (for Drive exposure)
 
-Or all three at once:
+Or all four at once:
 
 ```bash
 gcloud services enable admin.googleapis.com
 gcloud services enable gmail.googleapis.com
 gcloud services enable calendar-json.googleapis.com
+gcloud services enable drive.googleapis.com
 ```
 
 ### 3. Create the service account
@@ -153,7 +156,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the six scopes
+### 6. Authorise the seven scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -185,7 +188,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all six, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all seven, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -194,7 +197,8 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/admin.directory.user.readonly,
    https://www.googleapis.com/auth/admin.directory.user,
    https://www.googleapis.com/auth/admin.directory.group.readonly,
-   https://www.googleapis.com/auth/calendar
+   https://www.googleapis.com/auth/calendar,
+   https://www.googleapis.com/auth/drive.metadata.readonly
    ```
 
 7. **Authorize**.
@@ -212,6 +216,7 @@ DWD changes can take a few minutes to propagate.
 | `unauthorized_client` | DWD not enabled **on the service account** (step 4), as well as authorised in the Console |
 | User sync returns 0 users | `admin.directory.user.readonly` missing, or the admin account is not a super admin |
 | Adding a send-as alias fails | The `admin.directory.user` **write** scope is missing — it is easy to omit because `…user.readonly` looks like enough |
+| Drive exposure scan fails at once with "not authorised" | The `drive.metadata.readonly` scope is missing from the Domain-wide delegation entry. Edit the entry and add it |
 | `invalid_grant` | The service-account key was deleted or rotated; create a new one and re-upload |
 
 `./verify.sh` checks the project, the APIs, the service account, and prints the
@@ -227,3 +232,19 @@ see the [encryption key section](README.md#before-you-install-create-your-encryp
 Losing `ENCRYPTION_KEY` means the stored key cannot be read back and you re-upload
 the JSON. Losing the JSON itself just means creating a new key — nothing else in
 your Workspace is affected.
+
+---
+
+## Drive exposure and Google's API limits
+
+The Drive exposure scan makes Drive REST calls on the free Standard usage tier.
+As of November 2026 Google limits those per minute (per project, and per user per
+project), not per day. The scan retries when Google throttles it and shows how
+often that happened. Google's internal-use exception applies to this app because
+it runs against a single organisation's own project. No AI is involved, so the
+Workspace AI agent rules do not apply.
+
+Scanning **Shared Drives** lists them as your admin with domain-admin access and
+reads each drive's files as one of its internal *organizers*. A Shared Drive with
+no organizer inside your organisation is reported as "skipped: no internal
+organizer" and its files are not read.

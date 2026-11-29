@@ -280,7 +280,7 @@ empty) — once it expires there is no web route back in. **Set
 CLI to hand.
 
 **Doing the Google side for the first time?** That is a separate setup on Google's
-side — a GCP project, three APIs, a service account, and six OAuth scopes
+side — a GCP project, four APIs, a service account, and seven OAuth scopes
 authorised in the Admin Console. Full walkthrough, automated and manual:
 
 **→ [Connect Google Workspace](GOOGLE-WORKSPACE.md)**
@@ -311,6 +311,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 - **Send-As** — aliases + group send-as
 - **Calendar sharing** — calendar ACL rules
 - **User sync** — Directory API sync into a local cache (fast, offline-friendly)
+- **Drive exposure** — find every file shared outside the organisation, per user and per Shared Drive, with an exportable list (admins only). Works on every Workspace edition and covers folders. Reads sharing settings only: **no file contents are ever read or downloaded**, and no AI is involved
 - **Audit webhook** — optional webhook URL receives audit events (domain.connect, signature.update, bulkApply, …)
 - **User roles** — `admin`, or `user` for helpdesk: read the domain and manage signatures without being able to change who has access to a mailbox. See [App roles](#app-roles-user-and-admin).
 

@@ -1,7 +1,7 @@
 # Offboarding — Cut Access, Hand Over, Archive Mail, Transfer, Close
 
 **Branch:** `feature/offboarding` (built on top of `feature/drive-exposure`, whose `driveScans`/`driveExposures` tables the inventory reads; merge that first)
-**Status:** Phase 1 built (see "As built: Phase 1"); Phases 2 and 3 not started
+**Status:** all three phases built (see "As built"); VERIFY-O1 to O7 still need a real test domain
 **Scope:** one guided, logged, resumable process to offboard a departing user:
 see what will break, cut access, hand over mail, copy their mailbox to an archive
 account, transfer Drive and Calendar, and finally suspend or delete.
@@ -494,6 +494,50 @@ Write the answers into this file, as was done for the Drive exposure plan.
   in the inventory: the Drive exposure data does not record organizers.
 - **VERIFY-O1 to O7 are all still open** (they need a real test domain). O6 and O7 matter
   first: whether `tokens.list` includes SSO-only apps, and the transfer application names.
+
+---
+
+## As built: Phases 2 and 3
+
+**Phase 2: mail archive**
+- Go sidecar `POST /gmail/copy` (`sidecar/copy.go`), loopback-only (it now refuses any
+  non-loopback `SIGNER_ADDR`). It reads the message with `format=raw`, inserts the exact
+  bytes with `messages.insert` (`uploadType=multipart`, `internalDateSource=dateHeader`),
+  honours `GWS_API_BASE`, and returns Google's status, reason and `Retry-After` unchanged.
+  Build and test it with Go 1.22 like the Dockerfile does.
+- **Deviation:** the request carries a `labelMap` (source label id to archive label id)
+  instead of a ready `labelIds` list, because a message's labels are only known after it
+  is read. The special key `"*"` is applied to every message (the parent label). Unmapped
+  labels (categories, the archive's own INBOX/SENT/DRAFT) are dropped.
+- Labels: `Offboarded/<email> (YYYY-MM)` plus a sublabel per source label; Inbox, Sent,
+  Drafts (and Spam, Trash when enabled) become sublabels; UNREAD and STARRED are kept.
+  Spam and Trash are excluded unless `options.archive.includeSpamTrash`.
+- Cursor: `pageToken` + `pageIdx` on the case, saved after every list page and every 50
+  messages; `offboardingArchived` holds one row per copied message and is checked per page.
+  After a hard kill the worker resumes after the 4 minute tick lock. At most the one
+  message in flight at the kill can be copied twice (the insert and the dedupe row cannot be
+  atomic across Google and the database); the test allows for exactly that.
+- A rate limit (429, or 403 with a rate reason) pauses the case for at least 30 s instead of
+  failing it. Three consecutive ticks with no progress fail the step. Only one case per
+  archive account is worked at a time (the older one first).
+- New scopes: `gmail.readonly`, `gmail.insert`, `gmail.labels`. A missing one fails the step
+  naming all three.
+- Re-running a failed archive keeps what was copied and retries the rest.
+
+**Phase 3: close**
+- `POST /gws/offboarding/schedule-close` needs the account suspended and the leaver's
+  address typed exactly (case-insensitive); `cancel-close` returns the case to `done`.
+  Re-scheduling replaces the date. The alias target may be a user or a group (looked up).
+- When due, the worker re-checks that the archive and transfer are done or skipped and the
+  account is suspended; if not it aborts, logs why and puts the case back in progress. It
+  then deletes the user; for `delete_and_alias` it adds the alias, retrying **daily for 7
+  days** and logging each attempt (VERIFY-O5), and the case stays `waiting_close` until the
+  alias lands or the attempts run out.
+- A group alias needs the extra scope `admin.directory.group` (not in the original plan).
+- Deletion permanently deletes the data in Google, including anything held in Vault; the
+  dialog says so in those words.
+- Archived-message dedupe rows of cases finished longer than the retention setting are purged.
+- Tests: `test_offboarding_archive.py`, `test_offboarding_close.py`.
 
 ---
 

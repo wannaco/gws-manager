@@ -34,7 +34,7 @@ The interesting surface is small and specific:
 | The API under `/gws/*` | auth bypass, CORS mistakes, unauthenticated data access |
 | Service-account key handling | storage, encryption at rest, logging, error messages that leak it |
 | Google API calls | scope over-reach, or acting as a user the operator did not authorise |
-| The signer sidecar | it holds the private key in memory and signs JWTs |
+| The signer sidecar | it holds the private key in memory and signs JWTs. It also copies mail for the offboarding archive and is handed access tokens: it must stay on loopback (it refuses any other address) |
 | The container image | default exposures, published ports, base-image issues |
 
 ## What is not in scope

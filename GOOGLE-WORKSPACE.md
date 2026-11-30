@@ -36,7 +36,7 @@ without a billing account attached.
 
 ## The OAuth scopes
 
-Thirteen. The app requests exactly these, and DWD authorises exactly these — a mismatch
+Seventeen. The app requests exactly these, and DWD authorises exactly these — a mismatch
 in either direction produces `401`/`403` at run time, on the feature that needs the
 scope.
 
@@ -55,6 +55,10 @@ scope.
 | `admin.datatransfer` | **Offboarding** — move a leaver's Drive and Calendar to their successor |
 | `admin.directory.group.member` | **Offboarding** — make the successor a group owner and remove the leaver from groups |
 | `gmail.metadata` | **Offboarding, optional** — message count in the inventory only. It cannot read message bodies. Without it the inventory just omits the count |
+| `gmail.readonly` | **Offboarding mail archive** — lets the app read mail in a leaver's mailbox so it can be copied. Used only by that step, and only for the person being offboarded. Granting it means the app *could* read any mailbox, so keep the archive step to cases you started |
+| `gmail.insert` | **Offboarding mail archive** — puts the copied messages into the archive account (like importing; nothing is sent) |
+| `gmail.labels` | **Offboarding mail archive** — creates the `Offboarded/<person> (month)` labels in the archive account |
+| `admin.directory.group` | **Offboarding close, optional** — only needed if a deleted person's address becomes an alias on a *group* |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -162,7 +166,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the thirteen scopes
+### 6. Authorise the seventeen scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -194,7 +198,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all thirteen, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all seventeen, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -210,7 +214,11 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/admin.directory.user.security,
    https://www.googleapis.com/auth/admin.datatransfer,
    https://www.googleapis.com/auth/admin.directory.group.member,
-   https://www.googleapis.com/auth/gmail.metadata
+   https://www.googleapis.com/auth/gmail.metadata,
+   https://www.googleapis.com/auth/gmail.readonly,
+   https://www.googleapis.com/auth/gmail.insert,
+   https://www.googleapis.com/auth/gmail.labels,
+   https://www.googleapis.com/auth/admin.directory.group
    ```
 
 7. **Authorize**.

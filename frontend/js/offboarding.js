@@ -9,14 +9,14 @@ const OB_STEPS = [
   { key: 'inventory', title: 'Inventory', desc: 'See what is connected and what would break. Changes nothing.', preview: false },
   { key: 'cut_access', title: 'Cut access', desc: 'Reset the password, revoke every connected app and app password, invalidate backup codes, sign out everywhere.' },
   { key: 'handover', title: 'Mail handover', desc: 'Auto-reply, forwarding and/or delegated access for the successor. Ends if the account is later deleted.' },
-  { key: 'archive_mail', title: 'Archive mail', desc: 'Copy the mailbox to the archive account. Not available yet: skip it to continue.', noRun: true, skippable: true },
+  { key: 'archive_mail', title: 'Archive mail', desc: 'Copy every message, byte for byte, into the archive account under Offboarded/<email>. Labels, read and starred state are kept. Nothing is read or analysed.', skippable: true },
   { key: 'transfer', title: 'Transfer Drive & Calendar', desc: 'Google moves the files and events to the successor. Gmail is not included.' },
   { key: 'groups', title: 'Groups', desc: 'The successor becomes owner where this person is the only owner, then the person leaves every group.' },
   { key: 'suspend', title: 'Suspend', desc: 'Suspend the account. Offered last, after the mail archive and transfer are done or skipped.' },
-  { key: 'close', title: 'Close', desc: 'Scheduled deletion with an alias. Coming in a later phase.', noRun: true, later: true },
+  { key: 'close', title: 'Close', desc: 'After a waiting period, delete the account and optionally give its address to the successor or a group as an alias. Irreversible.', noRun: true },
 ];
 
-const OB_STATUS = { pending: ['Not started', 'badge-ghost'], running: ['Running', 'badge-info'], done: ['Done', 'badge-success'],
+const OB_STATUS = { scheduled: ['Scheduled', 'badge-warning'], pending: ['Not started', 'badge-ghost'], running: ['Running', 'badge-info'], done: ['Done', 'badge-success'],
   skipped: ['Skipped', 'badge-ghost'], failed: ['Needs attention', 'badge-error'] };
 
 function obEl(id) { return document.getElementById(id); }
@@ -152,11 +152,11 @@ function obStepCard(s, n, c, closed) {
   const lock = (c.locks && c.locks[s.key]) || '';
   const badge = OB_STATUS[st.status] || [st.status, 'badge-ghost'];
   let actions = '';
-  if (!closed && !s.later) {
+  if (!closed && !s.later && s.key !== 'close') {
     if (s.key === 'inventory') {
       actions = '<button class="btn btn-xs btn-primary" data-s="inventory" onclick="obRun(this.dataset.s,false)">' + (st.status === 'done' ? 'Run again' : 'Run inventory') + '</button>';
     } else if (!s.noRun) {
-      const can = st.status !== 'running' && !(st.status === 'done' && s.key !== 'groups' && s.key !== 'handover');
+      const can = st.status !== 'running' && !(st.status === 'done' && s.key !== 'groups' && s.key !== 'handover' && s.key !== 'archive_mail');
       actions = '<button class="btn btn-xs btn-outline" data-s="' + s.key + '" onclick="obRun(this.dataset.s,true)">Preview</button>' +
         '<button class="btn btn-xs ' + (s.key === 'suspend' || s.key === 'cut_access' ? 'btn-error' : 'btn-primary') + '" data-s="' + s.key + '" ' + ((lock || !can) ? 'disabled' : '') + ' onclick="obRun(this.dataset.s,false)">' +
         (st.status === 'done' || st.status === 'failed' ? 'Run again' : 'Run') + '</button>';
@@ -165,12 +165,45 @@ function obStepCard(s, n, c, closed) {
       if (st.status === 'pending' || st.status === 'failed') actions += '<button class="btn btn-xs btn-ghost" data-s="' + s.key + '" onclick="obSkip(this.dataset.s)">Skip</button>';
     }
   }
+  if (s.key === 'close' && c.status !== 'cancelled') {
+    const sus = c.steps.suspend.status === 'done';
+    if (st.status === 'scheduled') actions = '<button class="btn btn-xs btn-outline" onclick="obCancelClose()">Cancel deletion</button>';
+    else if (st.status === 'pending' || st.status === 'failed') actions = '<button class="btn btn-xs btn-error" ' + (sus ? '' : 'disabled') + ' onclick="obScheduleDialog()">Schedule deletion…</button>';
+  }
   let extra = '';
+  if (s.key === 'close') {
+    if (st.status === 'scheduled' && c.closeAt) {
+      const days = Math.ceil((new Date(c.closeAt) - Date.now()) / 86400000);
+      extra += '<div class="text-xs mt-1">Deletes <b>' + esc(c.userEmail) + '</b> on <b>' + esc(new Date(c.closeAt).toLocaleDateString()) + '</b> (' + (days > 0 ? 'in ' + days + ' day' + (days === 1 ? '' : 's') : 'within the hour') + ')' +
+        (c.closeAction === 'delete_and_alias' ? ', then adds the address as an alias on <b>' + esc(c.aliasTarget) + '</b>' : '') + '.</div>';
+    } else if (st.status === 'running') extra += '<div class="text-xs opacity-70 mt-1">The account is deleted. Adding the alias is retried daily for up to 7 days.</div>';
+    else if (c.steps.suspend.status !== 'done' && st.status === 'pending') extra += '<div class="ob-lock">🔒 Suspend the account first.</div>';
+  }
+  if (s.key === 'archive_mail') extra += obArchiveInfo(c, st);
   if (st.status === 'failed' && st.error) extra += '<div class="text-xs text-error mt-1">' + esc(st.error) + '</div>';
   if (st.status === 'running' && s.key === 'transfer') extra += '<div class="text-xs opacity-70 mt-1">Google is moving the files. This usually takes a few minutes; this page updates by itself.</div>';
-  if (lock && st.status !== 'done' && st.status !== 'skipped' && !closed && !s.later) extra += '<div class="ob-lock">🔒 ' + esc(lock) + '</div>';
+  if (lock && st.status !== 'done' && st.status !== 'skipped' && !closed && !s.later && s.key !== 'close') extra += '<div class="ob-lock">🔒 ' + esc(lock) + '</div>';
   return '<div class="ob-step ' + cls + '"><div class="ob-num">' + (st.status === 'done' ? '✓' : n) + '</div><div><div class="flex items-center gap-2 flex-wrap"><h4>' + esc(s.title) +
     '</h4><span class="badge badge-xs ' + badge[1] + '">' + esc(badge[0]) + '</span></div><div class="ob-desc">' + esc(s.desc) + '</div>' + extra + '</div><div class="ob-actions">' + actions + '</div></div>';
+}
+
+function obBytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB'; }
+
+function obArchiveInfo(c, st) {
+  const a = c.archive || {};
+  if (st.status === 'running') {
+    const pct = a.listed ? Math.min(99, Math.round(((a.copied + a.skipped + a.failed + a.deduped) / Math.max(a.listed, 1)) * 100)) : 0;
+    return '<div class="mt-2"><div class="text-xs opacity-70">' + (a.pausedUntil ? 'Paused: Google asked us to slow down. Resumes ' + esc(new Date(a.pausedUntil).toLocaleTimeString()) + '. ' : 'Copying… ') +
+      a.copied.toLocaleString() + ' copied' + (a.listed ? ' of ' + a.listed.toLocaleString() + ' found so far' : '') + ' · ' + obBytes(a.bytes || 0) +
+      (a.failed ? ' · <span class="text-error">' + a.failed + ' failed</span>' : '') + '</div><progress class="progress progress-primary w-full mt-1" value="' + pct + '" max="100"></progress>' +
+      '<div class="text-xs opacity-50 mt-1">You can leave this page. About 240 messages a minute is the most Google allows into one account.</div></div>';
+  }
+  if (st.status === 'done' || st.status === 'failed') {
+    return '<div class="text-xs opacity-70 mt-1">' + a.copied.toLocaleString() + ' message' + (a.copied === 1 ? '' : 's') + ' copied (' + obBytes(a.bytes || 0) + ')' +
+      (a.skipped ? ', ' + a.skipped + ' deleted meanwhile' : '') + (a.failed ? ', ' + a.failed + ' failed' : '') +
+      (a.parentLabel ? ' → <b>' + esc(a.parentLabel) + '</b>' : '') + '</div>';
+  }
+  return '';
 }
 
 function obInventoryPanel(inv) {
@@ -205,6 +238,7 @@ function obOptionsPanel(c, closed) {
     '<label class="gws-checkline"><input type="checkbox" class="checkbox checkbox-xs" id="ob-o-reply" ' + ((h.autoReply && h.autoReply.enabled) ? 'checked' : '') + ' ' + (locked ? 'disabled' : '') + ' onchange="obSaveOptions()"> Auto-reply that the person has left</label>' +
     '<label class="gws-checkline"><input type="checkbox" class="checkbox checkbox-xs" id="ob-o-fwd" ' + (h.forwardTo ? 'checked' : '') + ' ' + (locked ? 'disabled' : '') + ' onchange="obSaveOptions()"> Forward new mail to ' + esc(c.successorEmail) + '</label>' +
     '<label class="gws-checkline"><input type="checkbox" class="checkbox checkbox-xs" id="ob-o-del" ' + (h.delegateTo ? 'checked' : '') + ' ' + (locked ? 'disabled' : '') + ' onchange="obSaveOptions()"> Give ' + esc(c.successorEmail) + ' access to the mailbox</label>' +
+    '<label class="gws-checkline"><input type="checkbox" class="checkbox checkbox-xs" id="ob-o-spam" ' + (((c.options && c.options.archive) || {}).includeSpamTrash ? 'checked' : '') + ' ' + ((closed || c.steps.archive_mail.status !== 'pending') ? 'disabled' : '') + ' onchange="obSaveOptions()"> Also archive Spam and Trash</label>' +
     '<label class="gws-checkline"><input type="checkbox" class="checkbox checkbox-xs" id="ob-o-keep" ' + (g.keepMemberships ? 'checked' : '') + ' ' + ((closed || c.steps.groups.status !== 'pending') ? 'disabled' : '') + ' onchange="obSaveOptions()"> Keep the person in their groups (only hand over ownership)</label>' +
     '</div></div>';
 }
@@ -214,7 +248,7 @@ async function obSaveOptions() {
   try {
     await api('POST', '/gws/offboarding/case/update', { id: OB.caseId, options: {
       handover: { autoReply: { enabled: obEl('ob-o-reply').checked }, forwardTo: obEl('ob-o-fwd').checked ? succ : '', delegateTo: obEl('ob-o-del').checked ? succ : '' },
-      groups: { keepMemberships: obEl('ob-o-keep').checked } } });
+      groups: { keepMemberships: obEl('ob-o-keep').checked }, archive: { includeSpamTrash: obEl('ob-o-spam').checked } } });
   } catch (e) { notify(e.message, 'error'); obRefresh(); }
 }
 
@@ -230,6 +264,7 @@ const OB_DANGER = {
   suspend: 'This suspends the account. Mail and Drive access through this app may stop working for a suspended user.',
   transfer: 'This starts the Google transfer of Drive and Calendar to the successor.',
   handover: 'This changes the mailbox: auto-reply, forwarding and delegation.',
+  archive_mail: 'This starts copying the whole mailbox into the archive account. It runs in the background and can take a long time for a large mailbox.',
   groups: 'This changes group ownership and removes the person from their groups.',
 };
 
@@ -280,6 +315,13 @@ function obResult(step, r) {
     if (!r.plan.length) return '<p class="opacity-70">Not a member of any group.</p>';
     return li(r.plan.map(p => '<b>' + esc(p.name) + '</b>: ' + (p.makeSuccessorOwner ? 'successor becomes owner; ' : '') + (p.remove ? 'person is removed' : 'person stays')));
   }
+  if (step === 'archive_mail') {
+    const p = r.plan;
+    const space = p.enoughSpace === false ? '<div class="alert alert-warning text-sm mt-2">The archive account may not have enough free space.</div>' : '';
+    return '<p>Copy the mailbox of <b>' + esc(p.from) + '</b> to <b>' + esc(p.to) + '</b>' + (p.estimatedMessages ? ' (about ' + Number(p.estimatedMessages).toLocaleString() + ' messages)' : '') + '.</p>' +
+      '<p class="mt-2">Everything is filed under <b>' + esc(p.parentLabel) + '</b>.</p><p class="opacity-70 mt-1">' + esc(p.labels) + '</p>' +
+      '<p class="mt-1">' + (p.includeSpamTrash ? 'Spam and Trash are included.' : 'Spam and Trash are left out.') + (p.resumes ? ' Messages already copied are skipped.' : '') + '</p>' + space;
+  }
   if (step === 'suspend') return '<p>The account will be suspended.</p>';
   return '';
 }
@@ -303,4 +345,45 @@ async function obLoadLog() {
       (x.dryRun ? ' <span class="badge badge-ghost badge-xs">preview</span>' : '') + '</td><td>' + esc(x.actor) + '</td></tr>').join('');
     obEl('ob-log').innerHTML = '<table class="table table-xs"><thead><tr><th>When</th><th>Step</th><th>Action</th><th>By</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="opacity-50">Nothing logged yet.</td></tr>') + '</tbody></table>';
   } catch (e) { obEl('ob-log').textContent = e.message; }
+}
+
+
+// ── Close: scheduled deletion ────────────────────────────────────────────────
+
+async function obScheduleDialog() {
+  const c = OB.case;
+  let days = 30;
+  try { days = (await api('GET', '/gws/offboarding/settings')).closeDelayDays || 30; } catch (_) {}
+  const d = new Date(Date.now() + days * 86400000);
+  const ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  obDialog('<h3 class="font-bold text-lg">Schedule deletion of ' + esc(c.userEmail) + '</h3>' +
+    '<div class="alert alert-warning text-sm mt-2">Deleting the account <b>permanently deletes its data in Google, including anything held in Vault</b>. ' +
+    'Mail survives only in the archive account, and Drive only where it was transferred. You can cancel any time before the date.</div>' +
+    '<div class="mt-3 grid gap-3">' +
+    '<div><label class="gws-label">Delete on</label><input id="ob-close-date" type="date" class="input input-bordered input-sm" value="' + ymd + '"></div>' +
+    '<div><label class="gws-label">After deleting</label><select id="ob-close-action" class="select select-bordered select-sm" onchange="document.getElementById(\'ob-close-alias-row\').classList.toggle(\'hidden\', this.value !== \'delete_and_alias\')">' +
+    '<option value="delete_and_alias">Add the address as an alias (so mail to it still arrives)</option><option value="delete_only">Just delete</option></select></div>' +
+    '<div id="ob-close-alias-row"><label class="gws-label">Alias goes to (a person or a group)</label><input id="ob-close-target" class="input input-bordered input-sm w-full" value="' + obAttr(c.successorEmail) + '"></div>' +
+    '<div><label class="gws-label">Type <b>' + esc(c.userEmail) + '</b> to confirm</label><input id="ob-close-confirm" class="input input-bordered input-sm w-full" autocomplete="off"></div>' +
+    '<div id="ob-close-err" class="alert alert-error text-sm hidden"></div></div>' +
+    '<div class="modal-action"><button class="btn btn-sm btn-ghost" onclick="obCloseDialog()">Cancel</button><button class="btn btn-sm btn-error" onclick="obScheduleClose()">Schedule deletion</button></div>');
+}
+
+async function obScheduleClose() {
+  const v = id => (obEl(id).value || '').trim();
+  const err = obEl('ob-close-err');
+  const action = v('ob-close-action');
+  // the picked day, at 06:00 local, so it is a real moment in the future
+  const at = new Date(v('ob-close-date') + 'T06:00:00');
+  try {
+    await api('POST', '/gws/offboarding/schedule-close', { id: OB.caseId, closeAt: isNaN(at) ? '' : at.toISOString(), closeAction: action,
+      aliasTarget: action === 'delete_and_alias' ? v('ob-close-target') : '', confirmEmail: v('ob-close-confirm') });
+    obCloseDialog(); notify('Deletion scheduled.', 'success'); await obRefresh();
+  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+}
+
+async function obCancelClose() {
+  if (!confirm('Cancel the scheduled deletion?')) return;
+  try { await api('POST', '/gws/offboarding/cancel-close', { id: OB.caseId }); notify('Deletion cancelled.', 'success'); await obRefresh(); }
+  catch (e) { notify(e.message, 'error'); }
 }

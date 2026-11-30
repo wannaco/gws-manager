@@ -34,7 +34,8 @@ class H(BaseHTTPRequestHandler):
     # -- plumbing ----------------------------------------------------------
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n).decode() if n else ""
+        self._raw = self.rfile.read(n) if n else b""
+        return self._raw.decode("utf-8", "replace")
 
     def _send(self, code, obj, headers=None):
         data = json.dumps(obj).encode()
@@ -103,7 +104,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "invalid_grant"})
             return self._send(200, {"access_token": sub + "|" + claim.get("scope", ""), "expires_in": 3600})
 
-        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/")):
+        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/")):
             return self._admin(method, path, q, body)
 
         if not path.startswith("/drive/v3/"):
@@ -134,6 +135,7 @@ class H(BaseHTTPRequestHandler):
 
     # -- Directory, Data Transfer, Gmail settings (offboarding) --------------
     NEEDS = [  # (path fragment, required scope substring)
+        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail.readonly"),
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
         ("/datatransfer/", "admin.datatransfer"), ("/members", "admin.directory.group"),
@@ -174,6 +176,11 @@ class H(BaseHTTPRequestHandler):
                 tr["polls"] += 1
                 code = d.get("transfer_result", "completed") if tr["polls"] >= d.get("transfer_polls", 2) else "inProgress"
                 return self._send(200, {"id": tr["id"], "overallTransferStatusCode": code})
+        # ---- Gmail: mailbox (list / raw get / labels / multipart insert)
+        if path.startswith(("/gmail/v1/users/", "/upload/gmail/v1/users/")):
+            mb_res = self._mailbox(method, path, q, d, segs)
+            if mb_res is not None:
+                return
         # ---- Gmail
         if path.startswith("/gmail/v1/users/"):
             who = urllib.parse.unquote(segs[4])
@@ -209,11 +216,13 @@ class H(BaseHTTPRequestHandler):
                 key = q.get("userKey", "")
                 mine = [x for x in groups.values() if any(m["email"] == key for m in x["members"])]
                 return self._send(200, {"groups": [{"id": x["id"], "email": x["email"], "name": x["name"]} for x in mine]})
-            gid = segs[segs.index("groups") + 1]
-            grp = groups.get(gid)
+            gid = urllib.parse.unquote(segs[segs.index("groups") + 1])
+            grp = groups.get(gid) or next((x for x in groups.values() if x["email"] == gid), None)   # id or email, like the real API
             if not grp:
                 return self._err(404, "notFound", "group")
             rest = segs[segs.index("groups") + 2:]
+            if not rest and method == "GET":
+                return self._send(200, {"id": grp["id"], "email": grp["email"], "name": grp["name"]})
             if rest[:1] == ["members"]:
                 if len(rest) == 1 and method == "GET":
                     ms = grp["members"]
@@ -241,6 +250,9 @@ class H(BaseHTTPRequestHandler):
                     self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
                     return
             if rest[:1] == ["aliases"] and method == "POST":
+                if d.get("alias_fail_count", 0) > 0:
+                    d["alias_fail_count"] -= 1
+                    return self._err(409, "duplicate", "Entity already exists (address still reserved)")
                 grp.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
         # ---- Directory: users
@@ -287,9 +299,89 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
                 return
             if rest == ["aliases"] and method == "POST":
+                if d.get("alias_fail_count", 0) > 0:
+                    d["alias_fail_count"] -= 1
+                    return self._err(409, "duplicate", "Entity already exists (address still reserved)")
                 usr.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
         return self._err(404, "notFound", "no route " + path)
+
+
+    def _mailbox(self, method, path, q, d, segs):
+        """Returns True when the request was answered here."""
+        import base64
+        who = urllib.parse.unquote(segs[4] if path.startswith("/gmail/") else segs[5])
+        mb = d.setdefault("mailbox", {}).setdefault(who, {"messages": [], "labels": [
+            {"id": "INBOX", "name": "INBOX", "type": "system"}, {"id": "SENT", "name": "SENT", "type": "system"},
+            {"id": "DRAFT", "name": "DRAFT", "type": "system"}, {"id": "UNREAD", "name": "UNREAD", "type": "system"},
+            {"id": "STARRED", "name": "STARRED", "type": "system"}, {"id": "SPAM", "name": "SPAM", "type": "system"},
+            {"id": "TRASH", "name": "TRASH", "type": "system"}], "inserted": []})
+        delay = d.get("insert_delay", 0)
+        if path.startswith("/upload/") and method == "POST":
+            if delay:
+                time.sleep(delay)
+            n = len(mb["inserted"])
+            ra = d.get("rate_limit_after")
+            if ra is not None and n >= ra and not d.get("rate_limit_fired"):
+                d["rate_limit_fired"] = True
+                self._err(429, "rateLimitExceeded", "Rate Limit Exceeded", {"Retry-After": "1"})
+                return True
+            ctype = self.headers.get("Content-Type", "")
+            boundary = ctype.split("boundary=")[1].strip('"')
+            raw = self._raw
+            parts = raw.split(("--" + boundary).encode())
+            bodies = []
+            for part in parts:
+                if b"\r\n\r\n" not in part:
+                    continue
+                hdr, body = part.split(b"\r\n\r\n", 1)
+                if body.endswith(b"\r\n"):
+                    body = body[:-2]
+                bodies.append((hdr.decode("latin1"), body))
+            meta = json.loads(bodies[0][1])
+            mime = bodies[1]
+            if "message/rfc822" not in mime[0]:
+                self._err(400, "invalid", "second part must be message/rfc822")
+                return True
+            mid = "ins%d" % (n + 1)
+            mb["inserted"].append({"id": mid, "labelIds": meta.get("labelIds", []), "raw": base64.b64encode(mime[1]).decode(),
+                                   "internalDateSource": q.get("internalDateSource"), "uploadType": q.get("uploadType")})
+            self._send(200, {"id": mid, "labelIds": meta.get("labelIds", [])})
+            return True
+        tail = "/".join(segs[5:])
+        if tail == "labels":
+            if method == "GET":
+                self._send(200, {"labels": mb["labels"]})
+                return True
+            if method == "POST":
+                data = json.loads(self._raw or b"{}")
+                if any(l["name"] == data["name"] for l in mb["labels"]):
+                    self._err(409, "alreadyExists", "Label name exists or conflicts")
+                    return True
+                lab = {"id": "Label_%d" % (len(mb["labels"]) + 1), "name": data["name"], "type": "user"}
+                mb["labels"].append(lab)
+                self._send(200, lab)
+                return True
+        if tail == "messages" and method == "GET":
+            msgs = [m for m in mb["messages"] if q.get("includeSpamTrash") == "true" or not ({"SPAM", "TRASH"} & set(m["labelIds"]))]
+            msgs = [m for m in msgs if not m.get("deleted")] + [m for m in msgs if m.get("deleted") and m.get("listed")]
+            size = min(int(q.get("maxResults", 100)), 500)
+            off = int(q.get("pageToken") or 0)
+            chunk = msgs[off:off + size]
+            out = {"messages": [{"id": m["id"], "threadId": m["id"]} for m in chunk], "resultSizeEstimate": len(msgs)}
+            if off + size < len(msgs):
+                out["nextPageToken"] = str(off + size)
+            self._send(200, out)
+            return True
+        if tail.startswith("messages/") and method == "GET":
+            mid = tail.split("/", 1)[1]
+            m = next((x for x in mb["messages"] if x["id"] == mid), None)
+            if not m or m.get("deleted"):
+                self._err(404, "notFound", "Requested entity was not found.")
+                return True
+            self._send(200, {"id": m["id"], "labelIds": m["labelIds"], "raw": m["raw"]})
+            return True
+        return None
 
     def _about(self, sub):
         cfg = STATE["config"]

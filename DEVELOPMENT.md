@@ -407,7 +407,9 @@ PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py        # 
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py main   # one
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_remediation.py     # fixes + undo
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_schedule.py        # schedule + alerts
-PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding.py           # offboarding
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding.py           # offboarding steps
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_close.py     # scheduled deletion
+SIDECAR_BIN=/tmp/signer PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_archive.py   # mail archive via the real Go sidecar
 ```
 
 ---
@@ -596,6 +598,7 @@ gws-manager/
 | GET | `/gws/offboarding/case`, `/gws/offboarding/log` | One case with its inventory / its action log (admin only) |
 | POST | `/gws/offboarding/step` | Preview (default) or run one step, or `skip` it (admin only) |
 | POST | `/gws/offboarding/case/update`, `/gws/offboarding/cancel` | Change options before a step runs / cancel (admin only) |
+| POST | `/gws/offboarding/schedule-close`, `/gws/offboarding/cancel-close` | Schedule deletion (typed confirmation) / cancel it (admin only) |
 | GET/POST | `/gws/offboarding/settings` | Close delay, archive retention, default archive account (admin only) |
 
 ### Login Flow

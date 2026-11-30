@@ -169,7 +169,7 @@ if command -v cloudshell &> /dev/null; then
     cloudshell download "$KEY_FILE" || true
 fi
 
-SCOPES_CSV="https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.group.readonly,https://www.googleapis.com/auth/calendar,https://www.googleapis.com/auth/drive.metadata.readonly,https://www.googleapis.com/auth/drive.readonly,https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/admin.directory.user.security,https://www.googleapis.com/auth/admin.datatransfer,https://www.googleapis.com/auth/admin.directory.group.member,https://www.googleapis.com/auth/gmail.metadata"
+SCOPES_CSV="https://www.googleapis.com/auth/gmail.settings.basic,https://www.googleapis.com/auth/gmail.settings.sharing,https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.group.readonly,https://www.googleapis.com/auth/calendar,https://www.googleapis.com/auth/drive.metadata.readonly,https://www.googleapis.com/auth/drive.readonly,https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/admin.directory.user.security,https://www.googleapis.com/auth/admin.datatransfer,https://www.googleapis.com/auth/admin.directory.group.member,https://www.googleapis.com/auth/gmail.metadata,https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/gmail.insert,https://www.googleapis.com/auth/gmail.labels,https://www.googleapis.com/auth/admin.directory.group"
 
 # Summary
 echo ""

@@ -1,0 +1,31 @@
+# DEV / TEST deployment: builds the image from this checkout instead of pulling the
+# released one. Point a Dokploy test compose at the `dev` branch and this file, and
+# every push to `dev` rebuilds it (see "Git Workflow" in DEVELOPMENT.md).
+#
+# Same service, volume and environment as docker-compose.traefik.yml, so the data and
+# settings of an existing deployment carry over. The built image stays on the deploy
+# host (permitted internal use; do not publish it, see DEVELOPMENT.md).
+services:
+  gws:
+    build: .
+    image: gws-manager:dev
+    pull_policy: never
+    restart: unless-stopped
+    expose:
+      - "8090"
+    volumes:
+      - gws_data:/app/data
+    environment:
+      - "ENCRYPTION_KEY=${ENCRYPTION_KEY:?set ENCRYPTION_KEY in the platform's environment settings}"
+      - GWS_ALLOWED_ORIGIN=${GWS_ALLOWED_ORIGIN:-}
+      - GWS_ADMIN_EMAIL=${GWS_ADMIN_EMAIL:-}
+      - GWS_ADMIN_PASSWORD=${GWS_ADMIN_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  gws_data:

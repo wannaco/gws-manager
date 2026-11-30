@@ -227,6 +227,8 @@
 
     <div id="dx-cards" class="grid gap-3 mb-5" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
 
+    <div id="dx-new-note" class="dx-newnote hidden"></div>
+
     <div id="dx-empty" class="gws-callout mb-4 hidden">
       <span>No scan yet. Press <b>Scan now</b>. The scan only reads who files are shared with; it does not open files. It runs in the background, so you can leave this page.</span>
     </div>
@@ -236,6 +238,7 @@
         <a class="tab tab-active whitespace-nowrap" id="dx-tab-users" onclick="dxTab('users')">By user</a>
         <a class="tab whitespace-nowrap" id="dx-tab-drives" onclick="dxTab('drives')">Shared Drives</a>
         <a class="tab whitespace-nowrap" id="dx-tab-domains" onclick="dxTab('domains')">Domains</a>
+        <a class="tab whitespace-nowrap" id="dx-tab-history" onclick="dxTab('history')">History</a>
       </div>
       <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-2xl mb-4">
         <table class="table table-sm">
@@ -255,15 +258,30 @@
             <option value="external_user">External people</option>
             <option value="external_domain">External domain</option>
           </select>
+          <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input id="dx-only-new" type="checkbox" class="checkbox checkbox-xs" onchange="dxFilter()">New since previous scan</label>
           <input id="dx-q" type="text" class="input input-bordered input-xs w-44" placeholder="Search name or address" onkeyup="if(event.key==='Enter')dxFilter()">
           <button class="btn btn-xs btn-outline" onclick="dxFilter()">Search</button>
           <button class="btn btn-xs btn-outline ml-auto" onclick="exportDriveCsv()">Export CSV</button>
         </div>
+        <div id="dx-actionbar" class="dx-actionbar hidden">
+          <span id="dx-sel-count" class="text-sm font-semibold"></span>
+          <a id="dx-sel-all" class="link link-primary text-xs hidden" onclick="dxSelectAllMatching()"></a>
+          <select id="dx-act" class="select select-bordered select-xs" onchange="dxActChange()">
+            <option value="remove_external_users">Remove external people</option>
+            <option value="remove_external_domain">Remove a domain…</option>
+            <option value="restrict_link:restricted">Link: make restricted</option>
+            <option value="restrict_link:domain">Link: my domain only</option>
+            <option value="remove_all_external">Remove all external access</option>
+          </select>
+          <input id="dx-act-domain" type="text" class="input input-bordered input-xs w-40 hidden" placeholder="partner.org">
+          <button class="btn btn-xs btn-primary" onclick="dxPreview()">Preview</button>
+          <button class="btn btn-xs btn-ghost" onclick="dxClearSel()">Clear</button>
+        </div>
         <div class="text-xs opacity-60 mb-2" id="dx-files-note"></div>
         <div class="overflow-x-auto">
           <table class="table table-xs table-zebra">
-            <thead><tr><th>Name</th><th>Location</th><th>Shared as</th><th>External addresses</th><th>Modified</th></tr></thead>
-            <tbody id="dx-files-body"><tr><td colspan="5" class="opacity-50">Loading…</td></tr></tbody>
+            <thead><tr><th class="w-8"><input type="checkbox" id="dx-pick-page" class="checkbox checkbox-xs" onchange="dxTogglePage(this.checked)" title="Select this page"></th><th>Name</th><th>Location</th><th>Shared as</th><th>External addresses</th><th>Modified</th></tr></thead>
+            <tbody id="dx-files-body"><tr><td colspan="6" class="opacity-50">Loading…</td></tr></tbody>
           </table>
         </div>
         <div class="flex items-center gap-2 mt-2 text-xs">
@@ -271,6 +289,35 @@
           <span id="dx-page-info"></span>
           <button class="btn btn-xs" id="dx-next" onclick="dxPage(1)">Next ›</button>
         </div>
+      </div>
+    </div>
+
+    <dialog id="dx-dialog" class="modal">
+      <div class="modal-box max-w-3xl" id="dx-dialog-body"></div>
+      <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+    </dialog>
+
+    <div class="gws-panel mb-4" id="dx-sched">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-semibold text-sm">Scheduled scan</h3>
+        <label class="inline-flex items-center gap-2 text-xs cursor-pointer">Off<input id="dx-sch-on" type="checkbox" class="toggle toggle-primary toggle-sm">On</label>
+      </div>
+      <p class="text-xs opacity-60 mt-1 mb-3">Scans on its own and only reports. When files are newly shared outside, an alert goes to your audit webhook (set in Settings). Nothing is ever changed automatically.</p>
+      <div class="flex flex-wrap items-center gap-2 mb-2">
+        <select id="dx-sch-freq" class="select select-bordered select-xs" onchange="dxSchedFreq()">
+          <option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option>
+        </select>
+        <span id="dx-sch-days" class="flex flex-wrap gap-1"></span>
+        <input id="dx-sch-dom" type="number" min="1" max="31" class="input input-bordered input-xs w-16 hidden" title="Day of month">
+        <span class="text-xs opacity-60">at</span>
+        <input id="dx-sch-time" type="time" class="input input-bordered input-xs w-28">
+        <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input id="dx-sch-my" type="checkbox" class="checkbox checkbox-xs" checked>My Drive</label>
+        <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input id="dx-sch-shared" type="checkbox" class="checkbox checkbox-xs" checked>Shared Drives</label>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-xs btn-primary" onclick="dxSchedSave(false)">Save</button>
+        <button class="btn btn-xs btn-outline" onclick="dxSchedSave(true)">Run now</button>
+        <span id="dx-sch-status" class="text-xs opacity-70"></span>
       </div>
     </div>
 

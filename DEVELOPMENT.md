@@ -405,6 +405,8 @@ SIGKILLed tick leaves behind.
 ```bash
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py        # all
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py main   # one
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_remediation.py     # fixes + undo
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_schedule.py        # schedule + alerts
 ```
 
 ---
@@ -583,6 +585,10 @@ gws-manager/
 | GET | `/gws/drive/exposure/{summary,users,drives,domains,files}` | Reports for one scan (admin only) |
 | GET | `/gws/drive/exposure/export.csv` | Same filters as `/files`, formula-safe CSV (admin only) |
 | GET/POST | `/gws/drive/settings` | Internal domains and scan retention (admin only) |
+| POST | `/gws/drive/remediate` | Preview (default) or apply a sharing fix; more than 25 files runs as a job (admin only) |
+| GET | `/gws/drive/remediations` | Change history (admin only) |
+| POST | `/gws/drive/remediations/undo` | Undo by `ids[]` or `batchId` (admin only) |
+| GET/POST | `/gws/drive/schedule` | The scheduled scan; `runNow` starts one scan (admin only) |
 
 ### Login Flow
 

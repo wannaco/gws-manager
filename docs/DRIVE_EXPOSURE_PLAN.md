@@ -1,7 +1,7 @@
 # Drive Exposure — Scan, Report, Remediate
 
 **Branch:** `feature/drive-exposure`
-**Status:** Phase 1 built (see "As built: Phase 1"); Phases 2 and 3 not started
+**Status:** all three phases built (see "As built"); VERIFY-2 to 6 still need a real test domain
 **Scope:** find Drive files shared outside the organisation (per user and per
 Shared Drive), report them, and fix them per file or in bulk, with undo.
 
@@ -566,6 +566,59 @@ assumes. The code paths that depend on them:
   `permissions.list` for every item (tested with the stand-in).
 - VERIFY-4, 5: Phase 2.
 - VERIFY-6: My Drive uses `'me' in owners`.
+
+---
+
+## As built: Phase 2
+
+- Migration `1795987702_add_driveRemediations.js`: `driveRemediations` (plus `batchId`,
+  `fileName`) and the job fields on `driveScans` (`exposureIds`, `action`, `options`,
+  `dryRun`, `actor`).
+- Engine in `lib/drive.js` (`planRemoval`, `Scanner.remediate`, `Scanner.undo`,
+  `runRemediation`); routes `POST /gws/drive/remediate`, `GET /gws/drive/remediations`,
+  `POST /gws/drive/remediations/undo` in `hooks/drive.pb.js`. The existing worker also
+  runs `kind = "remediate"` jobs.
+- **Dry run is the default**: only an explicit `dryRun: false` changes anything.
+- A real change of more than 25 files needs `confirmCount` equal to the number of
+  files and runs as a background job. A **preview** of more than 25 files checks the
+  first 25 immediately and says so (it is read-only); applying covers all of them.
+- `filter` can replace `exposureIds` ("select all matching"), up to 5,000 files;
+  already-fixed files are left out.
+- Shared Drive **membership** rows are never changed here. Inherited permissions are
+  skipped and recorded. A file marked fixed has no direct exposure left.
+- `remove_external_domain` refuses one of your own domains.
+- Undo re-creates removed permissions with `sendNotificationEmail=false` and deletes any
+  replacement it added. A row Google refuses becomes `undo_failed`; the others carry on.
+  At most 50 rows per undo call; the UI loops for a whole batch.
+- New scope `https://www.googleapis.com/auth/drive` (fixes only). Missing it gives
+  `scope_not_authorised` naming the scope; scans are unaffected.
+- Tests: `scripts/test/test_drive_remediation.py`.
+- **VERIFY-4 and VERIFY-5 are still open** (organizer deleting a non-inherited Shared
+  Drive permission; what error comes back when the domain now blocks re-sharing).
+
+---
+
+## As built: Phase 3
+
+- Migration `1795987703_add_driveScanSchedules.js`: one schedule per install (the UI edits
+  a single record). Recurrence maths is `h.nextRunAfter` (daily, weekly, monthly), using
+  the browser's UTC offset like the other schedules (no DST handling).
+- `gws-drive-scheduler` (every minute) turns a due schedule into an ordinary scan through
+  `createScan` (shared with Scan now); the existing worker runs it. The clock is advanced
+  first so a failure cannot refire every tick. A due schedule while a scan is running is
+  recorded as `skipped`.
+- **Run now** starts one scan immediately, tracked by the schedule, without turning the
+  schedule on.
+- **Newly exposed** = exposed in this scan and not in the previous `done` scan, by
+  `fileId`, only for locations both scans covered, ignoring files already fixed. No
+  previous scan means no baseline: `newSincePrevious` is `null`, nothing is alerted.
+  `?onlyNew=1` on `/exposure/files` and `/export.csv` filters to those files. New external
+  Shared Drive members are counted separately.
+- The audit webhook gets `drive.scanAlert` ("Drive Exposure Alert") when a **scheduled**
+  scan finds newly exposed files or members, and when a scheduled scan fails. Quiet scans
+  send nothing. It uses the webhook already configured in Settings.
+- Needs no new Google scope.
+- Tests: `scripts/test/test_drive_schedule.py`.
 
 ---
 

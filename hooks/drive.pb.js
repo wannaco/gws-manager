@@ -23,56 +23,12 @@ routerAdd("POST", "/gws/drive/scan/start", (e) => {
     try {
         var b = {};
         try { b = JSON.parse(toString(e.request.body)) || {}; } catch (_) { b = {}; }
-        var myDrive = b.includeMyDrive === undefined ? true : !!b.includeMyDrive;
-        var shared = b.includeSharedDrives === undefined ? true : !!b.includeSharedDrives;
-        if (!myDrive && !shared) { e.json(400, { error: "nothing_to_scan" }); return; }
-        if (!t.get("adminEmail")) { e.json(400, { error: "no_admin_email" }); return; }
-
-        var busy = $app.findRecordsByFilter("driveScans",
-            'kind = "scan" && (status = "queued" || status = "running")', "-startedAt", 1, 0);
-        if (busy && busy.length) {
-            e.json(409, { error: "scan_in_progress", scanId: busy[0].id }); return;
-        }
-
-        var emails = [];
-        if (myDrive) {
-            var all = [];
-            try {
-                all = d.queryAll("SELECT lower(primaryEmail) AS e FROM domainUsers ORDER BY primaryEmail", {}, { e: "" })
-                    .map(function (r) { return r.e; });
-            } catch (_) { all = []; }   // collection is created by the first Users sync
-            if (Array.isArray(b.emails) && b.emails.length) {
-                var known = {};
-                all.forEach(function (x) { known[x] = true; });
-                emails = b.emails.map(d.lower).filter(function (x) { return known[x]; });
-            } else {
-                emails = all;
-            }
-            if (!emails.length) { e.json(400, { error: "no_users", message: "Sync users first." }); return; }
-        }
-
-        var coll = $app.findCollectionByNameOrId("driveScans");
-        var rec = new Record(coll);
-        rec.set("kind", "scan");
-        rec.set("status", "queued");
-        rec.set("createdBy", u.id);
-        rec.set("includeMyDrive", myDrive);
-        rec.set("includeSharedDrives", shared);
-        rec.set("emails", emails);
-        rec.set("drives", []);
-        rec.set("internalDomains", d.internalDomainList(t));
-        rec.set("phase", myDrive ? "my_drive" : "drives_list");
-        rec.set("targetIdx", 0);
-        rec.set("pageToken", "");
-        rec.set("filesSeen", 0);
-        rec.set("exposedFiles", 0);
-        rec.set("targetsDone", 0);
-        rec.set("skippedFiles", 0);
-        rec.set("failed", []);
-        rec.set("stallCount", 0);
-        rec.set("startedAt", new Date());
-        $app.save(rec);
-        e.json(200, { ok: true, scanId: rec.id, users: emails.length });
+        var r = d.createScan(t, u.id, {
+            includeMyDrive: b.includeMyDrive === undefined ? true : !!b.includeMyDrive,
+            includeSharedDrives: b.includeSharedDrives === undefined ? true : !!b.includeSharedDrives,
+            emails: b.emails });
+        if (r.error) { e.json(r.status, r); return; }
+        e.json(200, { ok: true, scanId: r.scanId, users: r.users });
     } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
 });
 
@@ -162,7 +118,9 @@ routerAdd("GET", "/gws/drive/exposure/summary", (e) => {
             externalDomains: doms.n,
             usersAffected: tot.users,
             drivesAffected: tot.drives,
-            drivesWithExternalMembers: tot.members
+            drivesWithExternalMembers: tot.members,
+            // null when there is no earlier scan to compare with
+            newSincePrevious: d.countNew(scanId)
         });
     } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
 });
@@ -273,8 +231,10 @@ routerAdd("GET", "/gws/drive/exposure/files", (e) => {
         var page = parseInt(q.get("page") || "1", 10); if (isNaN(page) || page < 1) page = 1;
         var per = parseInt(q.get("perPage") || "50", 10); if (isNaN(per) || per < 1) per = 50;
         if (per > 200) per = 200;
+        var nb = q.get("onlyNew") === "1" ? d.newBaseline(scanId) : { prev: "", locations: [] };
         var w = d.exposureWhere({ scanId: scanId, owner: q.get("owner"), driveId: q.get("driveId"),
-            "class": q.get("class"), domain: q.get("domain"), q: q.get("q") });
+            "class": q.get("class"), domain: q.get("domain"), q: q.get("q"),
+            newVs: q.get("onlyNew") === "1" ? (nb.prev || "none") : "", newLocations: nb.locations });
         var total = d.queryAll("SELECT COUNT(*) AS n FROM driveExposures WHERE " + w.sql, w.params, { n: 0 })[0].n;
         var p = {}; Object.keys(w.params).forEach(function (k) { p[k] = w.params[k]; });
         p.lim = per; p.off = (page - 1) * per;
@@ -296,8 +256,10 @@ routerAdd("GET", "/gws/drive/exposure/export.csv", (e) => {
         var q = e.request.url.query();
         var scanId = d.resolveScanId(q.get("scanId"));
         if (!scanId) { e.json(404, { error: "no_scan" }); return; }
+        var nb = q.get("onlyNew") === "1" ? d.newBaseline(scanId) : { prev: "", locations: [] };
         var w = d.exposureWhere({ scanId: scanId, owner: q.get("owner"), driveId: q.get("driveId"),
-            "class": q.get("class"), domain: q.get("domain"), q: q.get("q") });
+            "class": q.get("class"), domain: q.get("domain"), q: q.get("q"),
+            newVs: q.get("onlyNew") === "1" ? (nb.prev || "none") : "", newLocations: nb.locations });
         var p = {}; Object.keys(w.params).forEach(function (k) { p[k] = w.params[k]; });
         p.lim = 200000;
         var rows = d.queryAll("SELECT " + d.FILE_COLS + " FROM driveExposures WHERE " + w.sql +
@@ -314,6 +276,276 @@ routerAdd("GET", "/gws/drive/exposure/export.csv", (e) => {
         e.response.header().set("Cache-Control", "no-store");
         e.blob(200, "text/csv; charset=utf-8", toBytes("﻿" + out));
     } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
+
+// ── Phase 2: fix sharing, with dry run and undo ──────────────────────────────
+
+routerAdd("POST", "/gws/drive/remediate", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    var sa = h.decryptSAKey(t); if (!sa) { e.json(400, { error: "no_service_account" }); return; }
+    try {
+        var b = {};
+        try { b = JSON.parse(toString(e.request.body)) || {}; } catch (_) { b = {}; }
+        // DRY RUN IS THE DEFAULT. Only an explicit false changes anything.
+        var dryRun = b.dryRun === false ? false : true;
+        var domains = d.internalDomainList(t);
+        var internal = d.domainSet(domains);
+        var options = (b.options && typeof b.options === "object") ? b.options : {};
+        var dom0 = d.lower(t.get("domain"));
+        options.primaryDomain = internal[dom0] ? dom0 : domains[0];
+        var bad = d.validateAction(String(b.action || ""), options, internal);
+        if (bad) { e.json(400, { error: "invalid_request", message: bad }); return; }
+
+        // ids: explicit, or "everything matching this filter"
+        var ids = [];
+        if (Array.isArray(b.exposureIds) && b.exposureIds.length) {
+            var seen = {};
+            b.exposureIds.forEach(function (x) { x = String(x); if (!seen[x]) { seen[x] = 1; ids.push(x); } });
+        } else if (b.filter && b.filter.scanId) {
+            var f = b.filter;
+            var w = d.exposureWhere({ scanId: String(f.scanId), owner: f.owner, driveId: f.driveId,
+                "class": f["class"], domain: f.domain, q: f.q });
+            ids = d.queryAll("SELECT id FROM driveExposures WHERE " + w.sql + " AND isMembership = 0 AND remediated = 0 LIMIT 5001",
+                w.params, { id: "" }).map(function (r) { return r.id; });
+        }
+        if (!ids.length) { e.json(400, { error: "invalid_request", message: "no files selected" }); return; }
+        if (ids.length > 5000) { e.json(400, { error: "too_many", message: "At most 5,000 files per request. Narrow the filter." }); return; }
+        if (!dryRun && ids.length > 25 && parseInt(b.confirmCount, 10) !== ids.length) {
+            e.json(400, { error: "confirm_required", count: ids.length,
+                message: "Type the number of files (" + ids.length + ") to confirm." }); return;
+        }
+
+        var batchId = $security.randomString(12);
+        // Only a REAL change of more than 25 files runs as a background job. A
+        // preview of a large selection checks the first 25 files right away
+        // (it is read-only), so the admin still sees what will happen.
+        if (ids.length > 25 && !dryRun) {
+            var active = $app.findRecordsByFilter("driveScans",
+                'kind = "remediate" && (status = "queued" || status = "running")', "", 1, 0);
+            if (active && active.length) { e.json(409, { error: "job_in_progress", jobId: active[0].id }); return; }
+            var rec = new Record($app.findCollectionByNameOrId("driveScans"));
+            rec.set("kind", "remediate"); rec.set("status", "queued"); rec.set("createdBy", u.id);
+            rec.set("actor", u.email || u.id);
+            rec.set("exposureIds", ids); rec.set("action", String(b.action));
+            rec.set("options", options); rec.set("dryRun", dryRun);
+            rec.set("internalDomains", domains); rec.set("emails", []); rec.set("drives", []); rec.set("failed", []);
+            rec.set("targetIdx", 0); rec.set("filesSeen", 0); rec.set("targetsDone", 0); rec.set("stallCount", 0);
+            rec.set("startedAt", new Date());
+            $app.save(rec);
+            h.auditLog(u.id, "drive.remediate", u.email || u.id, { action: b.action, files: ids.length, dryRun: dryRun });
+            e.json(200, { ok: true, job: true, jobId: rec.id, batchId: rec.id, files: ids.length, dryRun: dryRun });
+            return;
+        }
+
+        var sc = d.standaloneScanner(sa, t.get("adminEmail") || "", domains);
+        var total = ids.length, sampled = total > 25;
+        if (sampled) ids = ids.slice(0, 25);
+        var results = [], fatal = "";
+        for (var i = 0; i < ids.length && !fatal; i++) {
+            var exp = null;
+            try { exp = $app.findRecordById("driveExposures", ids[i]); } catch (_) {}
+            if (!exp) { results.push({ exposureId: ids[i], status: "skipped", error: "not found" }); continue; }
+            try {
+                results.push(sc.remediate(exp, { batchId: batchId, action: String(b.action), options: options,
+                    dryRun: dryRun, actor: u.email || u.id }));
+            } catch (err) {
+                var k = d.errKind(err);
+                if (k === "dwd") fatal = d.DWD_WRITE_MESSAGE;
+                else results.push({ exposureId: ids[i], fileId: exp.get("fileId"), name: exp.get("name"), status: "failed",
+                    error: k === "rate" ? "Google is throttling requests; try again in a minute" : String((err && err.message) || err) });
+            }
+        }
+        var perms = 0, changed = 0;
+        results.forEach(function (r) { if (r.status === "done") { changed++; perms += (r.removed || 0); } });
+        h.auditLog(u.id, "drive.remediate", u.email || u.id, { action: b.action, files: total, dryRun: dryRun });
+        if (fatal) {
+            e.json(400, { error: "scope_not_authorised", message: fatal, needsScope: d.DRIVE_WRITE, results: results }); return;
+        }
+        e.json(200, { ok: true, job: false, batchId: batchId, dryRun: dryRun, files: total, sampled: sampled,
+            previewed: ids.length, filesChanged: changed, permissionsRemoved: perms, results: results });
+    } catch (err2) { e.json(500, { error: "internal_error", message: String((err2 && err2.message) || err2) }); }
+});
+
+routerAdd("GET", "/gws/drive/remediations", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var q = e.request.url.query();
+        var page = parseInt(q.get("page") || "1", 10); if (isNaN(page) || page < 1) page = 1;
+        var per = parseInt(q.get("perPage") || "25", 10); if (isNaN(per) || per < 1) per = 25; if (per > 100) per = 100;
+        var where = ["1 = 1"], p = {};
+        if (q.get("scanId")) { where.push("scanId = {:scan}"); p.scan = q.get("scanId"); }
+        if (q.get("batchId")) { where.push("batchId = {:batch}"); p.batch = q.get("batchId"); }
+        if (q.get("hideDryRun") === "1") where.push("dryRun = 0");
+        var w = where.join(" AND ");
+        var total = d.queryAll("SELECT COUNT(*) AS n FROM driveRemediations WHERE " + w, p, { n: 0 })[0].n;
+        var p2 = {}; Object.keys(p).forEach(function (k) { p2[k] = p[k]; });
+        p2.lim = per; p2.off = (page - 1) * per;
+        var rows = d.queryAll("SELECT id, fileId, fileName, batchId, action, actingAs, dryRun, status, permissionsRemoved, " +
+            "permissionsAdded, skipped, error, actor, createdAt, undoneAt FROM driveRemediations WHERE " + w +
+            " ORDER BY createdAt DESC, id LIMIT {:lim} OFFSET {:off}", p2,
+            { id: "", fileId: "", fileName: "", batchId: "", action: "", actingAs: "", dryRun: 0, status: "",
+              permissionsRemoved: "", permissionsAdded: "", skipped: "", error: "", actor: "", createdAt: "", undoneAt: "" });
+        e.json(200, { total: total, page: page, perPage: per, remediations: rows.map(function (r) {
+            var removed = d.parseJsonCol(r.permissionsRemoved);
+            return { id: r.id, fileId: r.fileId, fileName: r.fileName, batchId: r.batchId, action: r.action,
+                dryRun: !!r.dryRun, status: r.status, removed: removed.length,
+                removedWho: removed.map(function (x) { return x.emailAddress || x.domain || (x.type === "anyone" ? "anyone with the link" : x.type); }),
+                added: d.parseJsonCol(r.permissionsAdded).length, skipped: d.parseJsonCol(r.skipped),
+                error: r.error, actor: r.actor, createdAt: r.createdAt, undoneAt: r.undoneAt || null,
+                canUndo: !r.dryRun && (r.status === "done" || r.status === "failed" || r.status === "undo_failed") && removed.length + d.parseJsonCol(r.permissionsAdded).length > 0 };
+        }) });
+    } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
+routerAdd("POST", "/gws/drive/remediations/undo", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    var sa = h.decryptSAKey(t); if (!sa) { e.json(400, { error: "no_service_account" }); return; }
+    try {
+        var b = {};
+        try { b = JSON.parse(toString(e.request.body)) || {}; } catch (_) { b = {}; }
+        var ids = [];
+        if (Array.isArray(b.ids) && b.ids.length) ids = b.ids.map(String);
+        else if (b.batchId) {
+            ids = d.queryAll("SELECT id FROM driveRemediations WHERE batchId = {:b} AND dryRun = 0 AND status IN ('done','failed','undo_failed') ORDER BY createdAt",
+                { b: String(b.batchId) }, { id: "" }).map(function (r) { return r.id; });
+        }
+        if (!ids.length) { e.json(400, { error: "invalid_request", message: "nothing to undo" }); return; }
+        var CAP = 50, todo = ids.slice(0, CAP);
+        var sc = d.standaloneScanner(sa, t.get("adminEmail") || "", d.internalDomainList(t));
+        var results = [], fatal = "";
+        for (var i = 0; i < todo.length && !fatal; i++) {
+            var row = null;
+            try { row = $app.findRecordById("driveRemediations", todo[i]); } catch (_) {}
+            if (!row) { results.push({ id: todo[i], status: "skipped", error: "not found" }); continue; }
+            try { results.push(sc.undo(row)); }
+            catch (err) {
+                if (d.errKind(err) === "dwd") fatal = d.DWD_WRITE_MESSAGE;
+                else results.push({ id: row.id, status: "undo_failed", error: String((err && err.message) || err) });
+            }
+        }
+        var okN = results.filter(function (r) { return r.status === "undone"; }).length;
+        h.auditLog(u.id, "drive.undo", u.email || u.id, { rows: todo.length, undone: okN });
+        if (fatal) { e.json(400, { error: "scope_not_authorised", message: fatal, needsScope: d.DRIVE_WRITE, results: results }); return; }
+        e.json(200, { ok: true, results: results, undone: okN, remaining: Math.max(0, ids.length - todo.length) });
+    } catch (err2) { e.json(500, { error: "internal_error", message: String((err2 && err2.message) || err2) }); }
+});
+
+
+// ── Phase 3: scheduled scans ─────────────────────────────────────────────────
+
+routerAdd("GET", "/gws/drive/schedule", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "GET, POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var rows = $app.findRecordsByFilter("driveScanSchedules", "", "+id", 1, 0);
+        e.json(200, d.scheduleView(rows && rows.length ? rows[0] : null));
+    } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
+routerAdd("POST", "/gws/drive/schedule", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "GET, POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var b = {};
+        try { b = JSON.parse(toString(e.request.body)) || {}; } catch (_) { b = {}; }
+        var freq = String(b.freq || "weekly");
+        if (["daily", "weekly", "monthly"].indexOf(freq) === -1) { e.json(400, { error: "invalid_request", message: "freq must be daily, weekly or monthly" }); return; }
+        var time = String(b.time || "07:00");
+        if (h.parseHHMM(time) === null) { e.json(400, { error: "invalid_request", message: "time must be HH:MM" }); return; }
+        var weekdays = h.asArray(b.weekdays).map(function (x) { return parseInt(x, 10); })
+            .filter(function (x) { return x >= 0 && x <= 6; });
+        if (freq === "weekly" && !weekdays.length) { e.json(400, { error: "invalid_request", message: "pick at least one weekday" }); return; }
+        var dom = parseInt(b.dayOfMonth, 10); if (isNaN(dom) || dom < 1 || dom > 31) dom = 1;
+        var my = b.includeMyDrive === undefined ? true : !!b.includeMyDrive;
+        var sh = b.includeSharedDrives === undefined ? true : !!b.includeSharedDrives;
+        if (!my && !sh) { e.json(400, { error: "invalid_request", message: "scan My Drive, Shared Drives or both" }); return; }
+        var off = parseInt(b.tzOffsetMinutes, 10); if (isNaN(off) || off < -840 || off > 840) off = 0;
+        var enabled = !!b.enabled;
+
+        var rows = $app.findRecordsByFilter("driveScanSchedules", "", "+id", 1, 0);
+        var rec = rows && rows.length ? rows[0] : new Record($app.findCollectionByNameOrId("driveScanSchedules"));
+        rec.set("enabled", enabled); rec.set("freq", freq); rec.set("time", time);
+        rec.set("weekdays", weekdays); rec.set("dayOfMonth", dom);
+        rec.set("includeMyDrive", my); rec.set("includeSharedDrives", sh);
+        rec.set("tzOffsetMinutes", off); rec.set("createdBy", u.id);
+        var now = Date.now();
+        var nxt = enabled ? h.nextRunAfter({ freq: freq, time: time, weekdays: weekdays, dayOfMonth: dom, tzOffsetMinutes: off }, now) : 0;
+        rec.set("nextRunAt", nxt ? new Date(nxt) : null);
+        $app.save(rec);
+        var out = d.scheduleView(rec);
+        // "Run now" starts one scan immediately (still tracked by this schedule, so
+        // the new-since-last-scan alert applies). It does not turn the schedule on.
+        if (b.runNow) {
+            if (!h.decryptSAKey(t)) { e.json(400, { error: "no_service_account" }); return; }
+            var r = d.createScan(t, u.id, { includeMyDrive: my, includeSharedDrives: sh, scheduleId: rec.id });
+            if (r.error) { e.json(r.status || 400, r); return; }
+            rec.set("lastStatus", "queued"); rec.set("lastError", ""); rec.set("lastScanId", r.scanId);
+            rec.set("lastRunAt", new Date()); rec.set("runCount", (rec.get("runCount") || 0) + 1);
+            $app.save(rec);
+            out = d.scheduleView(rec); out.startedScanId = r.scanId;
+        }
+        e.json(200, out);
+    } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
+// Turns a due schedule into an ordinary scan; the gws-drive-worker does the rest.
+cronAdd("gws-drive-scheduler", "* * * * *", () => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    var now = Date.now();
+    try {
+        var due = $app.findRecordsByFilter("driveScanSchedules",
+            'enabled = true && nextRunAt != null && nextRunAt <= {:now}', "+nextRunAt", 3, 0, { now: new Date(now) });
+        for (var i = 0; i < due.length; i++) {
+            var s = due[i];
+            // advance the clock FIRST so a failure cannot leave it firing every tick
+            var nxt = h.nextRunAfter({ freq: s.get("freq"), time: s.get("time"), weekdays: h.asArray(s.get("weekdays")),
+                dayOfMonth: s.get("dayOfMonth"), tzOffsetMinutes: s.get("tzOffsetMinutes") }, now);
+            s.set("nextRunAt", nxt ? new Date(nxt) : null);
+            s.set("lastRunAt", new Date(now));
+            s.set("runCount", (s.get("runCount") || 0) + 1);
+            try {
+                var owner = null;
+                try { owner = $app.findRecordById("users", s.get("createdBy")); } catch (_) {}
+                if (!owner) { s.set("lastStatus", "error"); s.set("lastError", "owner user no longer exists"); s.set("enabled", false); $app.save(s); continue; }
+                var sa = null;
+                try { sa = h.decryptSAKey(owner); } catch (_) {}
+                if (!sa) { s.set("lastStatus", "error"); s.set("lastError", "service account unavailable"); $app.save(s); continue; }
+                var r = d.createScan(owner, s.get("createdBy"), {
+                    includeMyDrive: !!s.get("includeMyDrive"), includeSharedDrives: !!s.get("includeSharedDrives"), scheduleId: s.id });
+                if (r.error === "scan_in_progress") { s.set("lastStatus", "skipped"); s.set("lastError", "a scan was already running"); }
+                else if (r.error) { s.set("lastStatus", "error"); s.set("lastError", r.message || r.error); }
+                else { s.set("lastStatus", "queued"); s.set("lastError", ""); s.set("lastScanId", r.scanId); }
+                $app.save(s);
+            } catch (perr) {
+                s.set("lastStatus", "error"); s.set("lastError", String((perr && perr.message) || perr)); $app.save(s);
+            }
+        }
+    } catch (err) { console.log("gws-drive-scheduler error: " + ((err && err.message) || err)); }
 });
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -374,7 +606,7 @@ cronAdd("gws-drive-worker", "* * * * *", () => {
     var scan = null;
     try {
         var running = $app.findRecordsByFilter("driveScans",
-            'kind = "scan" && (status = "queued" || status = "running")', "+startedAt", 50, 0);
+            '(kind = "scan" || kind = "remediate") && (status = "queued" || status = "running")', "+startedAt", 50, 0);
         if (!running || !running.length) return;
 
         var isFree = function (c) {
@@ -415,9 +647,12 @@ cronAdd("gws-drive-worker", "* * * * *", () => {
         if (!adminEmail) { failScan("admin email not configured"); return; }
         var retention = cfg.get("driveScanRetention") || 5;
 
-        var result = d.runScan(scan, sa, adminEmail, BUDGET_MS, retention);
+        var result = scan.get("kind") === "remediate"
+            ? d.runRemediation(scan, sa, adminEmail, BUDGET_MS)
+            : d.runScan(scan, sa, adminEmail, BUDGET_MS, retention);
 
-        if (result === "done" || result === "failed" || result === "cancelled") return;
+        if (result === "done" || result === "failed") { if (scan.get("kind") !== "remediate") d.afterScan(scan); return; }
+        if (result === "cancelled") return;
 
         // Do not resurrect a scan the admin cancelled while this tick ran.
         var cur = $app.findRecordById("driveScans", scan.id);
@@ -438,6 +673,7 @@ cronAdd("gws-drive-worker", "* * * * *", () => {
         }
         scan.set("lockedAt", null);
         $app.save(scan);
+        if (scan.get("status") === "failed" && scan.get("kind") !== "remediate") d.afterScan(scan);   // stalled out
     } catch (err) {
         console.log("gws-drive-worker error: " + (err && err.message ? err.message : err));
         try {

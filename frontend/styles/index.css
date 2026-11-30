@@ -494,3 +494,12 @@ details > summary { cursor: pointer; }
 .dx-status.is-running::before { background: oklch(var(--p)); animation: dxpulse 1.4s ease-in-out infinite; }
 @keyframes dxpulse { 50% { opacity: .3; transform: scale(.8); } }
 .dx-filebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+.dx-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .75rem; margin-bottom: .75rem;
+  background: oklch(var(--p) / .07); border: 1px solid oklch(var(--p) / .22); border-radius: .75rem; }
+.dx-row-fixed td { opacity: .5; }
+.dx-plan li { padding: .35rem 0; border-bottom: 1px solid oklch(var(--b3) / .7); font-size: .8125rem; }
+.dx-plan li:last-child { border-bottom: 0; }
+.dx-newnote { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; margin: -.25rem 0 1rem; padding: .5rem .8rem;
+  border-radius: .75rem; background: oklch(var(--wa) / .12); border: 1px solid oklch(var(--wa) / .35); }
+.dx-newnote.is-clear { background: oklch(var(--su) / .1); border-color: oklch(var(--su) / .3); }

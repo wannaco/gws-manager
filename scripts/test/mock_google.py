@@ -135,7 +135,7 @@ class H(BaseHTTPRequestHandler):
 
     # -- Directory, Data Transfer, Gmail settings (offboarding) --------------
     NEEDS = [  # (path fragment, required scope substring)
-        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail.readonly"),
+        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail."),
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
         ("/datatransfer/", "admin.datatransfer"), ("/members", "admin.directory.group"),
@@ -378,6 +378,10 @@ class H(BaseHTTPRequestHandler):
             m = next((x for x in mb["messages"] if x["id"] == mid), None)
             if not m or m.get("deleted"):
                 self._err(404, "notFound", "Requested entity was not found.")
+                return True
+            if q.get("format") == "minimal":
+                # sizeEstimate is what a real mailbox reports for each message
+                self._send(200, {"id": m["id"], "labelIds": m["labelIds"], "sizeEstimate": len(base64.urlsafe_b64decode(m["raw"] + "=" * (-len(m["raw"]) % 4)))})
                 return True
             self._send(200, {"id": m["id"], "labelIds": m["labelIds"], "raw": m["raw"]})
             return True

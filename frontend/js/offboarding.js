@@ -115,7 +115,7 @@ async function obRefresh() {
     obRender();
     clearTimeout(OB.timer);
     if (Object.values(OB.case.steps).some(s => s.status === 'running') && !obEl('section-offboarding').classList.contains('hidden')) {
-      OB.timer = setTimeout(obRefresh, 8000);
+      OB.timer = setTimeout(obRefresh, 4000);
     }
   } catch (e) { notify(e.message, 'error'); obShowList(); }
 }
@@ -192,10 +192,15 @@ function obBytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' G
 function obArchiveInfo(c, st) {
   const a = c.archive || {};
   if (st.status === 'running') {
-    const pct = a.listed ? Math.min(99, Math.round(((a.copied + a.skipped + a.failed + a.deduped) / Math.max(a.listed, 1)) * 100)) : 0;
-    return '<div class="mt-2"><div class="text-xs opacity-70">' + (a.pausedUntil ? 'Paused: Google asked us to slow down. Resumes ' + esc(new Date(a.pausedUntil).toLocaleTimeString()) + '. ' : 'Copying… ') +
-      a.copied.toLocaleString() + ' copied' + (a.listed ? ' of ' + a.listed.toLocaleString() + ' found so far' : '') + ' · ' + obBytes(a.bytes || 0) +
-      (a.failed ? ' · <span class="text-error">' + a.failed + ' failed</span>' : '') + '</div><progress class="progress progress-primary w-full mt-1" value="' + pct + '" max="100"></progress>' +
+    const handled = a.copied + a.skipped + a.failed + a.deduped;
+    const started = a.listed > 0;
+    const pct = started ? Math.min(99, Math.round((handled / Math.max(a.listed, 1)) * 100)) : 0;
+    const line = a.pausedUntil ? 'Paused: Google asked us to slow down. Resumes ' + esc(new Date(a.pausedUntil).toLocaleTimeString()) + '. '
+      : (started ? 'Copying… ' : 'Waiting for the worker to pick this up (it runs once a minute)… ');
+    return '<div class="mt-2"><div class="text-xs opacity-70">' + line +
+      (started ? a.copied.toLocaleString() + ' of ' + a.listed.toLocaleString() + ' copied' + ' · ' + obBytes(a.bytes || 0) : '') +
+      (a.failed ? ' · <span class="text-error">' + a.failed + ' failed</span>' : '') + '</div>' +
+      (started ? '<progress class="progress progress-primary w-full mt-1" value="' + pct + '" max="100"></progress>' : '<progress class="progress progress-primary w-full mt-1"></progress>') +
       '<div class="text-xs opacity-50 mt-1">You can leave this page. About 240 messages a minute is the most Google allows into one account.</div></div>';
   }
   if (st.status === 'done' || st.status === 'failed') {
@@ -220,7 +225,12 @@ function obInventoryPanel(inv) {
   if (inv.drive) rows.push(['Drive files owned', inv.drive.count.toLocaleString() + (inv.drive.capped ? '+' : '')]);
   if (inv.scripts) rows.push(['Apps Script projects', inv.scripts.length]);
   if (inv.exposure) rows.push(['Shared outside', inv.exposure.scanned ? inv.exposure.files + ' file(s)' : 'No Drive exposure scan yet']);
-  if (inv.storage) rows.push(['Mail size (approx.)', gb(inv.storage.mailApprox)]);
+  if (inv.mailSize) {
+    const ms = inv.mailSize;
+    rows.push(['Mail size', ms.source === 'sample'
+      ? (ms.exact ? '' : '≈ ') + obBytes(ms.bytes) + (ms.exact ? ' (measured)' : ' (estimated from ' + ms.sampled + ' messages)')
+      : 'up to ' + obBytes(ms.bytes) + ' (storage used by Gmail and Photos; messages could not be sampled)']);
+  }
   if (inv.mailCount) rows.push(['Messages', inv.mailCount.messages.toLocaleString()]);
   h += '<table class="table table-xs"><tbody>' + rows.map(r => '<tr><td class="opacity-60 w-48">' + esc(r[0]) + '</td><td>' + esc(String(r[1])) + '</td></tr>').join('') + '</tbody></table>';
   if (inv.archiveSpace && !inv.archiveSpace.enough) h += '<div class="alert alert-warning text-sm mt-2">The archive account may not have enough free space (' + gb(inv.archiveSpace.freeBytes) + ' free, about ' + gb(inv.archiveSpace.neededBytes) + ' needed).</div>';

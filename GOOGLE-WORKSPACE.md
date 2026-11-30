@@ -36,7 +36,7 @@ without a billing account attached.
 
 ## The OAuth scopes
 
-Nine. The app requests exactly these, and DWD authorises exactly these — a mismatch
+Thirteen. The app requests exactly these, and DWD authorises exactly these — a mismatch
 in either direction produces `401`/`403` at run time, on the feature that needs the
 scope.
 
@@ -51,6 +51,10 @@ scope.
 | `drive.metadata.readonly` | **Drive exposure** — lists files and who they are shared with. Metadata and permissions only: the app never reads file contents, and this scope cannot. Only the Drive exposure page needs it |
 | `drive.readonly` | **Drive exposure, Shared Drives only** — Google refuses to *list* Shared Drives with the metadata scope. Used for that one call (listing the drives as your admin); every other call uses `drive.metadata.readonly`. The app never reads or downloads file contents |
 | `drive` | **Drive exposure, fixing sharing only** — removing external people or links, and undoing that. Optional: scans, reports and CSV export work without it, but Preview and Apply need it. It changes *sharing settings* only; the app never reads, edits, moves or deletes file contents |
+| `admin.directory.user.security` | **Offboarding** — list and revoke a person's connected apps and app passwords, invalidate backup codes, sign them out everywhere |
+| `admin.datatransfer` | **Offboarding** — move a leaver's Drive and Calendar to their successor |
+| `admin.directory.group.member` | **Offboarding** — make the successor a group owner and remove the leaver from groups |
+| `gmail.metadata` | **Offboarding, optional** — message count in the inventory only. It cannot read message bodies. Without it the inventory just omits the count |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -158,7 +162,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the nine scopes
+### 6. Authorise the thirteen scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -190,7 +194,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all nine, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all thirteen, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -202,7 +206,11 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/calendar,
    https://www.googleapis.com/auth/drive.metadata.readonly,
    https://www.googleapis.com/auth/drive.readonly,
-   https://www.googleapis.com/auth/drive
+   https://www.googleapis.com/auth/drive,
+   https://www.googleapis.com/auth/admin.directory.user.security,
+   https://www.googleapis.com/auth/admin.datatransfer,
+   https://www.googleapis.com/auth/admin.directory.group.member,
+   https://www.googleapis.com/auth/gmail.metadata
    ```
 
 7. **Authorize**.
@@ -222,6 +230,7 @@ DWD changes can take a few minutes to propagate.
 | Adding a send-as alias fails | The `admin.directory.user` **write** scope is missing — it is easy to omit because `…user.readonly` looks like enough |
 | Drive exposure scan fails at once with "not authorised" | `drive.metadata.readonly` (and, for Shared Drives, `drive.readonly`) is missing from the Domain-wide delegation entry. Edit the entry and add it |
 | Drive exposure: fixing sharing fails with "write scope not authorised" | The `drive` scope is missing from the Domain-wide delegation entry. Add it; scanning is unaffected |
+| Offboarding step fails naming a scope | That scope is missing from the Domain-wide delegation entry. Copy it from the message, add it, and run the step again |
 | Drive exposure: Shared Drives "skipped: … insufficient authentication scopes" | `drive.readonly` is missing. My Drive results are fine; add the scope and scan again |
 | `invalid_grant` | The service-account key was deleted or rotated; create a new one and re-upload |
 

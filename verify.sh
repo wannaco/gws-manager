@@ -171,6 +171,10 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/drive.metadata.readonly   (Drive exposure)"
     echo "    https://www.googleapis.com/auth/drive.readonly   (Drive exposure: listing Shared Drives)"
     echo "    https://www.googleapis.com/auth/drive   (Drive exposure: fixing sharing; optional, scans work without it)"
+    echo "    https://www.googleapis.com/auth/admin.directory.user.security   (Offboarding: connected apps, app passwords, sign out)"
+    echo "    https://www.googleapis.com/auth/admin.datatransfer   (Offboarding: Drive and Calendar transfer)"
+    echo "    https://www.googleapis.com/auth/admin.directory.group.member   (Offboarding: group ownership and membership)"
+    echo "    https://www.googleapis.com/auth/gmail.metadata   (Offboarding: mail count in the inventory; optional)"
 else
     echo "${RED}❌ Some checks failed. Review above.${NC}"
     exit 1

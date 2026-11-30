@@ -8,7 +8,7 @@
 // The API is the enforcement point — every admin route re-checks server-side via
 // requireAdmin(). This only stops the UI *offering* buttons that would 403,
 // which is its own bug (see the Register tab, which used to do exactly that).
-const ADMIN_ONLY_SECTIONS = ['sig-bulk', 'schedules', 'settings', 'drive-exposure'];
+const ADMIN_ONLY_SECTIONS = ['sig-bulk', 'schedules', 'settings', 'drive-exposure', 'offboarding'];
 const ADMIN_ONLY_TABS = ['delegation', 'forwarding', 'filters', 'vacation', 'sendas', 'calendar'];
 
 function isAdmin() { return !!(window.tenant && window.tenant.isAdmin); }
@@ -140,7 +140,7 @@ function navTo(section, opts) {
     section = 'gws-users';
   }
   if (section !== 'user-detail' && typeof killSig === 'function') killSig();
-  ['gws-users','settings','user-detail', 'sig-bulk','bulk-jobs','schedules','drive-exposure'].forEach(s => $('section-'+s)?.classList.add('hidden'));
+  ['gws-users','settings','user-detail', 'sig-bulk','bulk-jobs','schedules','drive-exposure','offboarding'].forEach(s => $('section-'+s)?.classList.add('hidden'));
   $('section-'+section)?.classList.remove('hidden');
   document.querySelectorAll('.sidebar-item').forEach(a => a.classList.remove('active'));
   $('sidebar-'+section)?.classList.add('active');
@@ -154,6 +154,7 @@ function navTo(section, opts) {
   if (section === 'bulk-jobs' && typeof onBulkJobsSectionShown === 'function') onBulkJobsSectionShown();
   if (section === 'schedules' && typeof onSchedulesSectionShown === 'function') onSchedulesSectionShown();
   if (section === 'drive-exposure' && typeof onDriveExposureShown === 'function') onDriveExposureShown();
+  if (section === 'offboarding' && typeof onOffboardingShown === 'function') onOffboardingShown();
   // The settings section is loaded via htmx, so #app-version may not exist yet
   // when this runs. Retry briefly rather than doing nothing silently.
   if (section === 'settings') {

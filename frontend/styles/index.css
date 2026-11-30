@@ -503,3 +503,23 @@ details > summary { cursor: pointer; }
 .dx-newnote { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; margin: -.25rem 0 1rem; padding: .5rem .8rem;
   border-radius: .75rem; background: oklch(var(--wa) / .12); border: 1px solid oklch(var(--wa) / .35); }
 .dx-newnote.is-clear { background: oklch(var(--su) / .1); border-color: oklch(var(--su) / .3); }
+
+/* Offboarding */
+.ob-step { display: grid; grid-template-columns: 2rem 1fr auto; gap: .25rem .875rem; align-items: start; padding: 1rem;
+  background: oklch(var(--b1)); border: 1px solid oklch(var(--b3)); border-radius: 1rem; box-shadow: var(--gws-shadow-sm); }
+.ob-step + .ob-step { margin-top: .625rem; }
+.ob-num { width: 2rem; height: 2rem; border-radius: 9999px; display: grid; place-items: center; font-size: .8125rem; font-weight: 700;
+  background: oklch(var(--bc) / .07); color: oklch(var(--bc) / .6); }
+.ob-step.is-done .ob-num { background: oklch(var(--su) / .18); color: oklch(var(--su)); }
+.ob-step.is-failed .ob-num { background: oklch(var(--er) / .15); color: oklch(var(--er)); }
+.ob-step.is-running .ob-num { background: oklch(var(--p) / .15); color: oklch(var(--p)); animation: dxpulse 1.4s ease-in-out infinite; }
+.ob-step h4 { font-weight: 600; font-size: .9375rem; }
+.ob-step .ob-desc { font-size: .8125rem; opacity: .65; margin-top: .125rem; }
+.ob-lock { font-size: .75rem; color: oklch(var(--bc) / .55); margin-top: .35rem; }
+.ob-actions { display: flex; flex-wrap: wrap; gap: .375rem; justify-content: flex-end; }
+.ob-first li { display: flex; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid oklch(var(--b3) / .7); font-size: .8125rem; }
+.ob-first li:last-child { border-bottom: 0; }
+@media (max-width: 640px) {
+  .ob-step { grid-template-columns: 2rem 1fr; }
+  .ob-step .ob-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 2.875rem; }
+}

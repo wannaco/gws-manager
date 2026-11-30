@@ -1,7 +1,7 @@
 # Offboarding — Cut Access, Hand Over, Archive Mail, Transfer, Close
 
-**Branch:** `feature/offboarding` (branch from `main` after `feature/drive-exposure` is merged)
-**Status:** spec, not started
+**Branch:** `feature/offboarding` (built on top of `feature/drive-exposure`, whose `driveScans`/`driveExposures` tables the inventory reads; merge that first)
+**Status:** Phase 1 built (see "As built: Phase 1"); Phases 2 and 3 not started
 **Scope:** one guided, logged, resumable process to offboard a departing user:
 see what will break, cut access, hand over mail, copy their mailbox to an archive
 account, transfer Drive and Calendar, and finally suspend or delete.
@@ -461,6 +461,39 @@ Scenarios, each automated:
   in the test domain (match on id after first lookup, not on name).
 
 Write the answers into this file, as was done for the Drive exposure plan.
+
+---
+
+## As built: Phase 1
+
+- Migration `1795987710_add_offboarding.js` (all three collections plus
+  `users.offboardingSettings`); `lib/offboarding.js`, `hooks/offboarding.pb.js`,
+  `frontend/js/offboarding.js`; test `scripts/test/test_offboarding.py`.
+- **Preview is the default** on `/gws/offboarding/step`: only an explicit `dryRun: false`
+  changes anything. The inventory is read-only and always runs. Previews are logged (marked
+  as previews) but do not fire the webhook; real runs do.
+- Order rules are enforced on the server: cut access needs the inventory and the "I've
+  reviewed the connected apps" tick; suspend needs the mail archive and the transfer to be
+  done or **explicitly skipped**; a finished or cancelled case accepts nothing more.
+- Step 3 (handover) mirrors the existing vacation, forwarding and delegation calls (same
+  URLs and scopes, one Google call each) instead of refactoring those live routes.
+- A failure on one item (one app, one group) is recorded and the rest carry on; the step
+  shows "Needs attention" and can be re-run. A group is never left ownerless: if making
+  the successor owner fails, the leaver stays in that group.
+- The reset password is generated in the server, sent to Google and dropped; it is not in
+  any response, the case, the log or the webhook (the test greps all of them).
+- A missing scope fails that step (or that inventory item) naming the exact scope.
+- The worker only polls running transfers so far.
+- Super admins, the account this app signs in as, an unknown user, a suspended successor and
+  a second open case for the same person are all refused when the case is opened.
+- New scopes: `admin.directory.user.security`, `admin.datatransfer`,
+  `admin.directory.group.member`, plus an optional `gmail.metadata` for the message count
+  (not in the original plan; the inventory omits the count without it).
+- **Not built yet:** Phase 2 (mail archive; its step shows "not available, skip") and
+  Phase 3 (scheduled close). "Shared Drives where this person is the only organizer" is not
+  in the inventory: the Drive exposure data does not record organizers.
+- **VERIFY-O1 to O7 are all still open** (they need a real test domain). O6 and O7 matter
+  first: whether `tokens.list` includes SSO-only apps, and the transfer application names.
 
 ---
 

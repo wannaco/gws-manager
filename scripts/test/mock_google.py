@@ -59,6 +59,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self): self._route("GET")
     def do_POST(self): self._route("POST")
     def do_DELETE(self): self._route("DELETE")
+    def do_PUT(self): self._route("PUT")
+    def do_PATCH(self): self._route("PATCH")
 
     def _route(self, method):
         u = urllib.parse.urlparse(self.path)

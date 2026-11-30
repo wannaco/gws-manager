@@ -338,6 +338,32 @@
     </div>
   </div>
 
+  <!-- ── Offboarding (admin only) ───────────────────────────────────────────── -->
+  <div id="section-offboarding" class="hidden fade-in">
+    <div id="ob-list-view">
+      <div class="gws-page-head">
+        <div>
+          <h2 class="gws-h2">Offboarding</h2>
+          <p class="gws-sub">Move integrations, cut access, hand over mail, transfer Drive and Calendar, then suspend. Each step can be previewed first and is logged.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="obStart()">Start offboarding</button>
+      </div>
+      <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-2xl">
+        <table class="table table-sm">
+          <thead><tr><th>Person</th><th>Successor</th><th>Status</th><th>Progress</th><th>Started</th></tr></thead>
+          <tbody id="ob-cases-body"><tr><td colspan="5" class="opacity-50 py-4 text-center">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ob-case-view" class="hidden"></div>
+
+    <dialog id="ob-dialog" class="modal">
+      <div class="modal-box max-w-2xl" id="ob-dialog-body"></div>
+      <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+    </dialog>
+  </div>
+
   <!-- Settings section -->
   <!-- ── Bulk Jobs: its own page ────────────────────────────── -->
   <div id="section-bulk-jobs" class="hidden fade-in">

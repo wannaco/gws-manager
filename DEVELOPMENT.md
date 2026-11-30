@@ -407,6 +407,7 @@ PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py        # 
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py main   # one
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_remediation.py     # fixes + undo
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_schedule.py        # schedule + alerts
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding.py           # offboarding
 ```
 
 ---
@@ -539,10 +540,12 @@ gws-manager/
 │   └── 1786000020_add_bulkJobs.js
 ├── hooks/
 │   ├── main.pb.js              # PB hooks — every API route + the cron worker
-│   └── drive.pb.js             # Drive exposure routes + gws-drive-worker
+│   ├── drive.pb.js             # Drive exposure routes + gws-drive-worker
+│   └── offboarding.pb.js       # Offboarding routes + gws-offboarding-worker
 ├── lib/
 │   └── helpers.js              # Shared helpers (auth, Google API, encryption)
-│   └── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
+│   ├── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
+│   └── offboarding.js          # Offboarding: cases, inventory, steps
 ├── sidecar/
 │   └── main.go                 # Go RS256 JWT signer (compiled during docker build)
 ├── scripts/                    # install / start / manage / build helpers
@@ -589,6 +592,11 @@ gws-manager/
 | GET | `/gws/drive/remediations` | Change history (admin only) |
 | POST | `/gws/drive/remediations/undo` | Undo by `ids[]` or `batchId` (admin only) |
 | GET/POST | `/gws/drive/schedule` | The scheduled scan; `runNow` starts one scan (admin only) |
+| GET/POST | `/gws/offboarding/cases` | List / open an offboarding case (admin only) |
+| GET | `/gws/offboarding/case`, `/gws/offboarding/log` | One case with its inventory / its action log (admin only) |
+| POST | `/gws/offboarding/step` | Preview (default) or run one step, or `skip` it (admin only) |
+| POST | `/gws/offboarding/case/update`, `/gws/offboarding/cancel` | Change options before a step runs / cancel (admin only) |
+| GET/POST | `/gws/offboarding/settings` | Close delay, archive retention, default archive account (admin only) |
 
 ### Login Flow
 

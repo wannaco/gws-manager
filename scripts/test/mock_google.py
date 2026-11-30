@@ -104,7 +104,7 @@ class H(BaseHTTPRequestHandler):
         rest = path[len("/drive/v3/"):]
         parts = rest.split("/")
         if parts[0] == "drives" and len(parts) == 1 and method == "GET":
-            return self._drives(sub, q)
+            return self._drives(sub, q, scope)
         if parts[0] == "files" and len(parts) == 1 and method == "GET":
             return self._files(sub, q)
         if parts[0] == "files" and len(parts) >= 3 and parts[2] == "permissions":
@@ -123,7 +123,10 @@ class H(BaseHTTPRequestHandler):
             out["nextPageToken"] = str(off + size)
         return out
 
-    def _drives(self, sub, q):
+    def _drives(self, sub, q, scope=""):
+        # Real Google: drives.list rejects drive.metadata.readonly (VERIFY-1).
+        if "auth/drive.readonly" not in scope and "auth/drive " not in scope + " ":
+            return self._err(403, "insufficientPermissions", "Request had insufficient authentication scopes.")
         if sub != STATE["config"].get("admin"):
             return self._err(403, "forbidden", "not admin")
         if STATE["config"].get("drives_forbidden"):

@@ -280,7 +280,7 @@ empty) — once it expires there is no web route back in. **Set
 CLI to hand.
 
 **Doing the Google side for the first time?** That is a separate setup on Google's
-side — a GCP project, four APIs, a service account, and seven OAuth scopes
+side — a GCP project, four APIs, a service account, and eight OAuth scopes
 authorised in the Admin Console. Full walkthrough, automated and manual:
 
 **→ [Connect Google Workspace](GOOGLE-WORKSPACE.md)**

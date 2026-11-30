@@ -36,7 +36,7 @@ without a billing account attached.
 
 ## The OAuth scopes
 
-Seven. The app requests exactly these, and DWD authorises exactly these — a mismatch
+Eight. The app requests exactly these, and DWD authorises exactly these — a mismatch
 in either direction produces `401`/`403` at run time, on the feature that needs the
 scope.
 
@@ -49,6 +49,7 @@ scope.
 | `admin.directory.group.readonly` | Reading Google Group membership for targeting |
 | `calendar` | Calendar sharing (ACL) management |
 | `drive.metadata.readonly` | **Drive exposure** — lists files and who they are shared with. Metadata and permissions only: the app never reads file contents, and this scope cannot. Only the Drive exposure page needs it |
+| `drive.readonly` | **Drive exposure, Shared Drives only** — Google refuses to *list* Shared Drives with the metadata scope. Used for that one call (listing the drives as your admin); every other call uses `drive.metadata.readonly`. The app never reads or downloads file contents |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -156,7 +157,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the seven scopes
+### 6. Authorise the eight scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -188,7 +189,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all seven, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all eight, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -198,7 +199,8 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/admin.directory.user,
    https://www.googleapis.com/auth/admin.directory.group.readonly,
    https://www.googleapis.com/auth/calendar,
-   https://www.googleapis.com/auth/drive.metadata.readonly
+   https://www.googleapis.com/auth/drive.metadata.readonly,
+   https://www.googleapis.com/auth/drive.readonly
    ```
 
 7. **Authorize**.
@@ -216,7 +218,8 @@ DWD changes can take a few minutes to propagate.
 | `unauthorized_client` | DWD not enabled **on the service account** (step 4), as well as authorised in the Console |
 | User sync returns 0 users | `admin.directory.user.readonly` missing, or the admin account is not a super admin |
 | Adding a send-as alias fails | The `admin.directory.user` **write** scope is missing — it is easy to omit because `…user.readonly` looks like enough |
-| Drive exposure scan fails at once with "not authorised" | The `drive.metadata.readonly` scope is missing from the Domain-wide delegation entry. Edit the entry and add it |
+| Drive exposure scan fails at once with "not authorised" | `drive.metadata.readonly` (and, for Shared Drives, `drive.readonly`) is missing from the Domain-wide delegation entry. Edit the entry and add it |
+| Drive exposure: Shared Drives "skipped: … insufficient authentication scopes" | `drive.readonly` is missing. My Drive results are fine; add the scope and scan again |
 | `invalid_grant` | The service-account key was deleted or rotated; create a new one and re-upload |
 
 `./verify.sh` checks the project, the APIs, the service account, and prints the

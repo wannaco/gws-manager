@@ -392,9 +392,11 @@ def scenario_main():
     check("no permissions call for shared:false files / My Drive (2)", not any(l["path"].split("/")[4].startswith(("a", "b", "dv")) for l in perm_calls), pf)
     admin_perm = [l for l in log if "/permissions" in l["path"] and l["sub"] == ADMIN_EMAIL]
     check("drive members listed as admin w/ domain admin access", admin_perm and all(l["q"].get("useDomainAdminAccess") == "true" for l in admin_perm), admin_perm[:1])
-    check("all Drive calls use the metadata.readonly scope only", all(
-        l.get("scope", "https://www.googleapis.com/auth/drive.metadata.readonly") == "https://www.googleapis.com/auth/drive.metadata.readonly"
-        for l in log if l["m"] == "TOKEN"), [l for l in log if l["m"] == "TOKEN"][:2])
+    toks = [l for l in log if l["m"] == "TOKEN"]
+    META, RO = "https://www.googleapis.com/auth/drive.metadata.readonly", "https://www.googleapis.com/auth/drive.readonly"
+    check("drive.readonly is used only for the admin drives.list token", all(
+        l["scope"] == META or (l["scope"] == RO and l["sub"] == ADMIN_EMAIL) for l in toks), toks[:3])
+    check("shared drives were listed (drives.list accepted the scope)", any(l["path"] == "/drive/v3/drives" for l in log))
     check("never a write call in phase 1", not any(l["m"] in ("DELETE",) or (l["m"] == "POST" and "/permissions" in l["path"]) for l in log))
     org = [l for l in log if l["path"] == "/drive/v3/files" and l["q"].get("corpora") == "drive"]
     check("shared-drive files listed as the organizer, never the admin", org and all(l["sub"] == "frank@example.com" for l in org), org[:1])
@@ -412,7 +414,7 @@ def scenario_dwd():
     s = wait_scan(r["scanId"], ("done", "failed", "cancelled"), 240)
     check("scan fails at once", bool(s) and s["status"] == "failed", s)
     check("DWD message", bool(s) and s["lastError"].startswith("Drive scope not authorised for domain-wide delegation"), s and s["lastError"])
-    check("UI gets the exact scope to add", bool(s) and s["needsScope"] == "https://www.googleapis.com/auth/drive.metadata.readonly", s and s.get("needsScope"))
+    check("UI gets the exact scope to add", bool(s) and s["needsScope"] == "https://www.googleapis.com/auth/drive.metadata.readonly,https://www.googleapis.com/auth/drive.readonly", s and s.get("needsScope"))
     check("only one target attempted", len([l for l in mock_log() if l["m"] == "TOKEN"]) <= 2, len(mock_log()))
 
 

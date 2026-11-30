@@ -557,11 +557,10 @@ What differs from the plan above, and what is still unverified.
   routes that call `$app.save()` are unaffected. Worth a separate fix and a test
   that a non-role field edit actually persists.
 
-**VERIFY-1 to VERIFY-6 are still open.** They need a real Workspace with a test
+**VERIFY-1 is answered; VERIFY-2 to VERIFY-6 are still open.** They need a real Workspace with a test
 user and a test Shared Drive; the stand-in only proves the app does what the spec
 assumes. The code paths that depend on them:
-- VERIFY-1: `Scanner.listDrives` and `driveMembers` use `drive.metadata.readonly`
-  as the admin. If Google needs `drive.readonly` there, change only those two calls.
+- VERIFY-1 (answered on the Dokploy deployment, 2026-11-30): `drives.list` with `useDomainAdminAccess=true` returns 403 "insufficient authentication scopes" under `drive.metadata.readonly`. It now uses `drive.readonly`, for that call only (`DRIVE_LIST`). Still unconfirmed: the admin's per-drive `permissions.list` under the metadata scope.
 - VERIFY-2: the files loop follows `nextPageToken` whatever the real page size is.
 - VERIFY-3: if `permissionIds` is missing, `sharedDrivePage` calls
   `permissions.list` for every item (tested with the stand-in).

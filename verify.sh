@@ -169,6 +169,7 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/admin.directory.group.readonly"
     echo "    https://www.googleapis.com/auth/calendar"
     echo "    https://www.googleapis.com/auth/drive.metadata.readonly   (Drive exposure)"
+    echo "    https://www.googleapis.com/auth/drive.readonly   (Drive exposure: listing Shared Drives)"
 else
     echo "${RED}❌ Some checks failed. Review above.${NC}"
     exit 1

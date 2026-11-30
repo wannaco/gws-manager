@@ -138,7 +138,7 @@ function dxRenderStatus() {
     al.classList.remove('hidden');
     al.innerHTML = '<div><div class="font-semibold">The Drive scope is not authorised.</div>' +
       '<div class="text-xs mt-1">In the Admin console go to Security → API controls → Domain-wide delegation, edit this service account\'s client ID and add this scope:</div>' +
-      '<code class="text-xs break-all block mt-1">' + esc(s.needsScope) + '</code>' +
+      s.needsScope.split(',').map(x => '<code class="text-xs break-all block mt-1">' + esc(x) + '</code>').join('') +
       '<button class="btn btn-xs mt-2" data-v="' + dxAttr(s.needsScope) + '" onclick="navigator.clipboard.writeText(this.dataset.v).then(()=>notify(\'Copied\',\'success\'))">Copy scope</button></div>';
   } else al.classList.add('hidden');
 }

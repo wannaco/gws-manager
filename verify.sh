@@ -46,7 +46,7 @@ fi
 # Check 2: APIs enabled
 echo ""
 echo "Checking APIs..."
-APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com)
+APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com drive.googleapis.com)
 for API in "${APIS[@]}"; do
     if gcloud services list --enabled --project=$PROJECT_ID --filter="name:$API" --format="value(name)" | grep -q "$API"; then
         echo "  ${GREEN}✓ $API${NC}"
@@ -168,6 +168,17 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/admin.directory.user"
     echo "    https://www.googleapis.com/auth/admin.directory.group.readonly"
     echo "    https://www.googleapis.com/auth/calendar"
+    echo "    https://www.googleapis.com/auth/drive.metadata.readonly   (Drive exposure)"
+    echo "    https://www.googleapis.com/auth/drive.readonly   (Drive exposure: listing Shared Drives)"
+    echo "    https://www.googleapis.com/auth/drive   (Drive exposure: fixing sharing; optional, scans work without it)"
+    echo "    https://www.googleapis.com/auth/admin.directory.user.security   (Offboarding: connected apps, app passwords, sign out)"
+    echo "    https://www.googleapis.com/auth/admin.datatransfer   (Offboarding: Drive and Calendar transfer)"
+    echo "    https://www.googleapis.com/auth/admin.directory.group.member   (Offboarding: group ownership and membership)"
+    echo "    https://www.googleapis.com/auth/gmail.metadata   (Offboarding: mail count in the inventory; optional)"
+    echo "    https://www.googleapis.com/auth/gmail.readonly   (Offboarding mail archive: reads the leaver's mailbox)"
+    echo "    https://www.googleapis.com/auth/gmail.insert   (Offboarding mail archive: writes into the archive account)"
+    echo "    https://www.googleapis.com/auth/gmail.labels   (Offboarding mail archive: creates the archive labels)"
+    echo "    https://www.googleapis.com/auth/admin.directory.group   (Offboarding close: only if the alias goes to a group)"
 else
     echo "${RED}❌ Some checks failed. Review above.${NC}"
     exit 1

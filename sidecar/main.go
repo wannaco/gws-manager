@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -97,11 +98,23 @@ func handler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	http.HandleFunc("/sign", handler)
-	log.Printf("RS256 signer listening on 127.0.0.1:9999")
+	http.HandleFunc("/gmail/copy", copyHandler)
+	// Loopback only: this process holds the signing key and is handed access
+	// tokens. SIGNER_ADDR exists for tests; it must stay a loopback address.
+	addr := os.Getenv("SIGNER_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:9999"
+	}
+	if !strings.HasPrefix(addr, "127.0.0.1:") && !strings.HasPrefix(addr, "localhost:") {
+		log.Fatalf("refusing to listen on %s: the signer must stay on loopback", addr)
+	}
+	log.Printf("RS256 signer + mail copy listening on %s", addr)
 	srv := &http.Server{
-		Addr:         "127.0.0.1:9999", // localhost only — never expose the private key signer
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 5 * time.Second,
+		Addr:        addr,
+		ReadTimeout: 30 * time.Second,
+		// a copy reads one message and inserts it, which can take a while for a
+		// large attachment; signing stays fast
+		WriteTimeout: 150 * time.Second,
 	}
 	log.Fatal(srv.ListenAndServe())
 }

@@ -394,6 +394,24 @@ This is how the bulk worker was tested: a local server speaking the Gmail error
 shapes (403 `userRateLimitExceeded`, `Retry-After`, permission errors) plus a
 `SIGKILL` mid-run to prove resumption.
 
+### Drive exposure end-to-end test
+
+`scripts/test/test_drive_exposure.py` runs the real PocketBase against
+`scripts/test/mock_google.py` (signer, token endpoint and Drive v3 in one file)
+with a throwaway data dir. The worker is a once-a-minute cron, so a full run takes
+several minutes, and the `kill` scenario waits out the 4-minute tick lock that a
+SIGKILLed tick leaves behind.
+
+```bash
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py        # all
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_exposure.py main   # one
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_remediation.py     # fixes + undo
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_schedule.py        # schedule + alerts
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding.py           # offboarding steps
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_close.py     # scheduled deletion
+SIDECAR_BIN=/tmp/signer PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_archive.py   # mail archive via the real Go sidecar
+```
+
 ---
 
 ## Testing with Playwright
@@ -523,9 +541,13 @@ gws-manager/
 │   ├── 1786000001_add_user_config_fields.js
 │   └── 1786000020_add_bulkJobs.js
 ├── hooks/
-│   └── main.pb.js              # PB hooks — every API route + the cron worker
+│   ├── main.pb.js              # PB hooks — every API route + the cron worker
+│   ├── drive.pb.js             # Drive exposure routes + gws-drive-worker
+│   └── offboarding.pb.js       # Offboarding routes + gws-offboarding-worker
 ├── lib/
 │   └── helpers.js              # Shared helpers (auth, Google API, encryption)
+│   ├── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
+│   └── offboarding.js          # Offboarding: cases, inventory, steps
 ├── sidecar/
 │   └── main.go                 # Go RS256 JWT signer (compiled during docker build)
 ├── scripts/                    # install / start / manage / build helpers
@@ -562,6 +584,22 @@ gws-manager/
 | POST | `/gws/bulk/schedules` | create \| update \| delete \| toggle \| runNow |
 | GET | `/gws/bulk/schedule-runs` | Recent jobs produced by one schedule |
 | GET | `/api/gws/users` | List GWS users (requires auth + tenant config) |
+| POST | `/gws/drive/scan/start` | Start a Drive exposure scan (admin only; 409 if one is running) |
+| GET | `/gws/drive/scan/status`, `/gws/drive/scans` | Scan progress / last 20 scans (admin only) |
+| POST | `/gws/drive/scan/cancel` | Cancel a queued or running scan (admin only) |
+| GET | `/gws/drive/exposure/{summary,users,drives,domains,files}` | Reports for one scan (admin only) |
+| GET | `/gws/drive/exposure/export.csv` | Same filters as `/files`, formula-safe CSV (admin only) |
+| GET/POST | `/gws/drive/settings` | Internal domains and scan retention (admin only) |
+| POST | `/gws/drive/remediate` | Preview (default) or apply a sharing fix; more than 25 files runs as a job (admin only) |
+| GET | `/gws/drive/remediations` | Change history (admin only) |
+| POST | `/gws/drive/remediations/undo` | Undo by `ids[]` or `batchId` (admin only) |
+| GET/POST | `/gws/drive/schedule` | The scheduled scan; `runNow` starts one scan (admin only) |
+| GET/POST | `/gws/offboarding/cases` | List / open an offboarding case (admin only) |
+| GET | `/gws/offboarding/case`, `/gws/offboarding/log` | One case with its inventory / its action log (admin only) |
+| POST | `/gws/offboarding/step` | Preview (default) or run one step, or `skip` it (admin only) |
+| POST | `/gws/offboarding/case/update`, `/gws/offboarding/cancel` | Change options before a step runs / cancel (admin only) |
+| POST | `/gws/offboarding/schedule-close`, `/gws/offboarding/cancel-close` | Schedule deletion (typed confirmation) / cancel it (admin only) |
+| GET/POST | `/gws/offboarding/settings` | Close delay, archive retention, default archive account (admin only) |
 
 ### Login Flow
 

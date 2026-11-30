@@ -212,20 +212,20 @@
         <p class="gws-sub">Files shared outside your organisation, per user and per Shared Drive.
         Reads sharing settings only. File contents are never read.</p>
       </div>
-      <div class="flex flex-wrap gap-2 items-center">
-        <label class="label cursor-pointer gap-1 p-0"><input id="dx-my" type="checkbox" class="checkbox checkbox-xs" checked><span class="text-xs">My Drive</span></label>
-        <label class="label cursor-pointer gap-1 p-0"><input id="dx-shared" type="checkbox" class="checkbox checkbox-xs" checked><span class="text-xs">Shared Drives</span></label>
+      <div class="dx-scanbar">
+        <label><input id="dx-my" type="checkbox" class="checkbox checkbox-xs checkbox-primary" checked>My Drive</label>
+        <label><input id="dx-shared" type="checkbox" class="checkbox checkbox-xs checkbox-primary" checked>Shared Drives</label>
         <button id="dx-scan-btn" class="btn btn-primary btn-sm" onclick="startDriveScan()">Scan now</button>
         <button id="dx-cancel-btn" class="btn btn-outline btn-sm hidden" onclick="cancelDriveScan()">Cancel</button>
       </div>
     </div>
 
-    <div id="dx-status" class="text-xs opacity-70 mb-2"></div>
+    <div id="dx-status" class="dx-status"></div>
     <progress id="dx-progress" class="progress progress-primary w-full mb-3 hidden" value="0" max="100"></progress>
     <div id="dx-scope-alert" class="alert alert-error text-sm hidden mb-3"></div>
     <div id="dx-failed" class="hidden mb-3"></div>
 
-    <div id="dx-cards" class="grid gap-3 mb-4" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+    <div id="dx-cards" class="grid gap-3 mb-5" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
 
     <div id="dx-empty" class="gws-callout mb-4 hidden">
       <span>No scan yet. Press <b>Scan now</b>. The scan only reads who files are shared with; it does not open files. It runs in the background, so you can leave this page.</span>
@@ -237,15 +237,15 @@
         <a class="tab whitespace-nowrap" id="dx-tab-drives" onclick="dxTab('drives')">Shared Drives</a>
         <a class="tab whitespace-nowrap" id="dx-tab-domains" onclick="dxTab('domains')">Domains</a>
       </div>
-      <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-xl shadow-sm mb-4">
-        <table class="table table-sm table-zebra">
+      <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-2xl mb-4">
+        <table class="table table-sm">
           <thead id="dx-thead"></thead>
           <tbody id="dx-tbody"></tbody>
         </table>
       </div>
 
       <div class="gws-panel mb-4" id="dx-files-panel">
-        <div class="flex flex-wrap items-center gap-2 mb-2">
+        <div class="dx-filebar mb-3">
           <h3 class="font-semibold text-sm mr-2">Files</h3>
           <span id="dx-filter-chips" class="flex flex-wrap gap-1"></span>
           <select id="dx-class" class="select select-bordered select-xs" onchange="dxFilter()">

@@ -119,6 +119,7 @@ function dxRenderStatus() {
   dxEl('dx-scan-btn').disabled = !!active;
   dxEl('dx-cancel-btn').classList.toggle('hidden', !active);
   bar.classList.toggle('hidden', !active);
+  box.className = 'dx-status' + (s ? ' is-' + (active ? 'running' : s.status) : '');
   if (!s) { box.textContent = ''; return; }
   if (active) {
     bar.value = s.pct;
@@ -170,15 +171,15 @@ async function dxLoadReport() {
 
 function dxRenderCards(s) {
   const card = (label, n, tone) =>
-    '<div class="stat bg-base-100 border border-base-300 rounded-xl shadow-sm p-3 overflow-hidden min-w-0">' +
-    '<div class="stat-title text-xs whitespace-normal leading-tight">' + esc(label) + '</div>' +
-    '<div class="stat-value text-2xl ' + (n > 0 ? tone : '') + '">' + Number(n || 0).toLocaleString() + '</div></div>';
+    '<div class="dx-card dx-tone-' + tone + (n > 0 ? '' : ' is-zero') + '">' +
+    '<div class="dx-label"><span class="dx-dot"></span>' + esc(label) + '</div>' +
+    '<div class="dx-value">' + Number(n || 0).toLocaleString() + '</div></div>';
   dxEl('dx-cards').innerHTML =
-    card('Public on the web', s.public, 'text-error') +
-    card('Anyone with the link', s.anyoneWithLink, 'text-warning') +
-    card('Shared with external people', s.externalPeople, 'text-info') +
-    card('External domains', s.externalDomains, 'text-info') +
-    card('Shared Drives with external members', s.drivesWithExternalMembers, 'text-warning');
+    card('Public on the web', s.public, 'error') +
+    card('Anyone with the link', s.anyoneWithLink, 'warning') +
+    card('Shared with external people', s.externalPeople, 'info') +
+    card('External domains', s.externalDomains, 'info') +
+    card('Shared Drives with external members', s.drivesWithExternalMembers, 'warning');
 }
 
 function dxRenderFailed() {

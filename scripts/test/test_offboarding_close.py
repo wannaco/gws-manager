@@ -5,7 +5,7 @@
 
 The worker is a once-a-minute cron, so a due deletion happens within a minute or two.
 """
-import json, os, sqlite3, sys, time
+import json, os, sqlite3, sys, time, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ.setdefault("PB_PORT", "8093")
@@ -30,7 +30,7 @@ def suspended_case(user, **extra):
     assert st == 200, c
     cid = c["id"]
     o.step(cid, "inventory")
-    for s in ("archive_mail", "transfer"):
+    for s in ("move_address", "archive_mail", "transfer"):
         r = o.post("/gws/offboarding/step", {"id": cid, "step": s, "skip": True})
         assert r[0] == 200, r
     st, r = o.step(cid, "suspend", False)
@@ -72,11 +72,11 @@ def run():
     check("a date in the past -> 400", st == 400, (st, r))
     st, r = schedule(jid, confirm="jane@example.com", closeAction="burn_it")
     check("unknown action -> 400", st == 400, (st, r))
-    st, r = schedule(jid, confirm="jane@example.com", aliasTarget="nobody@example.com")
-    check("alias target that is neither a user nor a group -> 400", st == 400, (st, r))
+    st, r = schedule(jid, confirm="jane@example.com", closeAction="delete_and_alias", aliasTarget="nobody@example.com")
+    check("legacy alias target that is neither a user nor a group -> 400", st == 400, (st, r))
     st, r = schedule(jid, confirm="JANE@example.com")
-    check("typed confirmation is case-insensitive; case goes to waiting_close", st == 200 and r["case"]["status"] == "waiting_close" and
-          r["case"]["steps"]["close"]["status"] == "scheduled" and r["case"]["aliasTarget"] == "sam@example.com", (st, r))
+    check("typed confirmation is case-insensitive; plain delete is the default; case goes to waiting_close", st == 200 and r["case"]["status"] == "waiting_close" and
+          r["case"]["steps"]["close"]["status"] == "scheduled" and r["case"]["closeAction"] == "delete" and r["case"]["aliasTarget"] == "", (st, r))
     check("nothing deleted at scheduling time", o.dirstate()["users"]["jane@example.com"].get("deleted") is None)
 
     print("\n[cancel] (12)")
@@ -86,46 +86,57 @@ def run():
     check("cancelling again -> 409", st == 409, (st, r))
     db_exec("UPDATE offboardingCases SET closeAt=? WHERE id=?", (PAST, jid))
 
-    print("\n[schedule four cases and make them due]")
+    print("\n[schedule three cases and make them due]")
     kid = suspended_case("kate@example.com")
-    st, rk = schedule(kid, confirm="kate@example.com", aliasTarget="sales@example.com")        # a GROUP alias target
-    check("group alias target accepted", st == 200 and rk["case"]["aliasTarget"] == "sales@example.com", (st, rk))
+    st, rk = schedule(kid, confirm="kate@example.com", closeAction="delete_and_alias", aliasTarget="sales@example.com")   # legacy API call, GROUP target
+    check("legacy delete_and_alias with a group target accepted", st == 200 and rk["case"]["aliasTarget"] == "sales@example.com", (st, rk))
     o.step(lid, "inventory")
-    for s in ("archive_mail", "transfer"):
+    for s in ("move_address", "archive_mail", "transfer"):
         o.post("/gws/offboarding/step", {"id": lid, "step": s, "skip": True})
     o.step(lid, "suspend", False)
     st, rl = schedule(lid, confirm="lee@example.com", closeAction="delete_only")
-    check("delete_only scheduled", st == 200 and rl["case"]["closeAction"] == "delete_only", (st, rl))
-    # make Jane's first case (cancelled close) schedulable again, with a failing alias
+    check("delete_only is stored as plain delete", st == 200 and rl["case"]["closeAction"] == "delete", (st, rl))
+    # Jane's first case (cancelled close) is scheduled again the old way, and the
+    # alias fails once: the address is moved (with a retry) BEFORE she is deleted.
     d = o.dirstate(); d["alias_fail_count"] = 1
     t.http("POST", t.MOCK + "/__config", dict(t.http("GET", t.MOCK + "/__state")[1], dir=d))
-    st, rj = schedule(jid, confirm="jane@example.com")
+    st, rj = schedule(jid, confirm="jane@example.com", closeAction="delete_and_alias")
     check("re-scheduled after a cancel", st == 200, (st, rj))
     db_exec("UPDATE offboardingCases SET closeAt=? WHERE id IN (?,?,?)", (PAST, jid, kid, lid))
 
-    print("\n[worker] due deletions run (12)")
-    done = t.wait_for(lambda: (lambda v: v if v["steps"]["close"]["status"] in ("done", "failed", "running") else None)(view(kid)), 200, 4)
-    check("Kate's account deleted", o.dirstate()["users"]["kate@example.com"].get("deleted") is True, o.dirstate()["users"]["kate@example.com"].get("deleted"))
-    check("group alias added to the group", "kate@example.com" in (o.dirstate()["groups"]["sales"].get("aliases") or []), o.dirstate()["groups"]["sales"])
-    vk = t.wait_for(lambda: (lambda v: v if v["status"] == "done" and v["steps"]["close"]["status"] == "done" else None)(view(kid)), 120, 4)
-    check("Kate's case finished", bool(vk), view(kid)["steps"]["close"])
+    print("\n[worker] due deletions: legacy alias requests move the address first")
+    vk = t.wait_for(lambda: (lambda v: v if v["status"] == "done" and v["steps"]["close"]["status"] == "done" else None)(view(kid)), 200, 4)
+    check("Kate's case finished", bool(vk), view(kid)["steps"])
+    ds = o.dirstate()
+    check("Kate renamed with the default prefix, then deleted", ds["users"].get("former-kate@example.com", {}).get("deleted") is True, list(ds["users"].keys()))
+    check("kate@ is an alias on the group", "kate@example.com" in (ds["groups"]["sales"].get("aliases") or []), ds["groups"]["sales"])
+    lg = [x for x in t.mock_log() if x.get("m") in ("POST", "DELETE", "PUT") and
+          ("u-kate" in x.get("path", "") or "sales%40example.com/aliases" in x.get("path", "") or "sales@example.com/aliases" in x.get("path", ""))]
+    order = [(x["m"], urllib.parse.unquote(x["path"].split("/directory/v1/")[-1])) for x in lg]
+    i_alias = next((i for i, x in enumerate(order) if x == ("POST", "groups/sales@example.com/aliases")), 99)
+    i_del = next((i for i, x in enumerate(order) if x == ("DELETE", "users/u-kate")), -1)
+    check("the alias was added BEFORE the account was deleted", 0 <= i_alias < i_del, order)
     vl = t.wait_for(lambda: (lambda v: v if v["steps"]["close"]["status"] == "done" else None)(view(lid)), 120, 4)
-    check("delete_only deleted Lee and added no alias", bool(vl) and o.dirstate()["users"]["lee@example.com"].get("deleted") is True and
-          not o.dirstate()["users"]["sam@example.com"].get("aliases"), view(lid)["steps"]["close"])
-    check("Jane deleted even though her alias failed first", o.dirstate()["users"]["jane@example.com"].get("deleted") is True)
+    ds = o.dirstate()
+    check("plain delete removed Lee, no rename, no alias", bool(vl) and ds["users"]["lee@example.com"].get("deleted") is True and
+          not ds["users"]["sam@example.com"].get("aliases"), view(lid)["steps"]["close"])
+    # Jane: the first alias attempt fails; the retry is due a minute later -- pull it forward
+    t.wait_for(lambda: (lambda v: v if v["steps"]["move_address"].get("error") else None)(view(jid)), 150, 3)
     vj = view(jid)
-    check("alias failure: case still waiting, step running with the reason", vj["status"] == "waiting_close" and vj["steps"]["close"]["status"] == "running" and
-          "Alias not added" in vj["steps"]["close"]["error"], vj["steps"]["close"])
-    check("alias was NOT added yet", "jane@example.com" not in (o.dirstate()["users"]["sam@example.com"].get("aliases") or []))
+    check("alias failure: move waits and says why, Jane NOT deleted yet", vj["steps"]["move_address"]["status"] == "running" and
+          "Waiting for Google" in vj["steps"]["move_address"]["error"] and not o.dirstate()["users"].get("former-jane@example.com", {}).get("deleted"), vj["steps"])
     db = sqlite3.connect(os.path.join(t.DATA, "data.db"))
     steps = json.loads(db.execute("select steps from offboardingCases where id=?", (jid,)).fetchone()[0])
-    steps["close"]["result"]["nextAttemptAt"] = "2020-01-01T00:00:00.000Z"
+    steps["move_address"]["result"]["nextAt"] = 0
     db.execute("update offboardingCases set steps=? where id=?", (json.dumps(steps), jid)); db.commit(); db.close()
-    vj = t.wait_for(lambda: (lambda v: v if v["steps"]["close"]["status"] == "done" else None)(view(jid)), 150, 4)
-    check("retry succeeded: alias added to the successor, case done", bool(vj) and "jane@example.com" in (o.dirstate()["users"]["sam@example.com"].get("aliases") or []) and vj["status"] == "done", vj and vj["steps"]["close"])
+    vj = t.wait_for(lambda: (lambda v: v if v["steps"]["close"]["status"] == "done" else None)(view(jid)), 200, 4)
+    ds = o.dirstate()
+    check("retry succeeded: jane@ on the successor, renamed account deleted, case done",
+          bool(vj) and "jane@example.com" in (ds["users"]["sam@example.com"].get("aliases") or []) and
+          ds["users"].get("former-jane@example.com", {}).get("deleted") is True and vj["status"] == "done", vj and vj["steps"])
     st, lg = t.api("GET", "/gws/offboarding/log?id=" + jid)
     acts = [x["action"] for x in lg["log"]]
-    check("the retry was logged", "aliasRetry" in acts and "close" in acts and "scheduleClose" in acts and "cancelClose" in acts, acts)
+    check("the move, its retry and the deletion were logged", all(a in acts for a in ("moveStart", "rename", "removeAlias", "moveRetry", "addAlias", "close", "scheduleClose", "cancelClose")), acts)
 
     print("\n[prerequisite broken before it runs] aborts")
     d = o.dirstate(); d["users"]["zed@example.com"] = o.U("u-zed")

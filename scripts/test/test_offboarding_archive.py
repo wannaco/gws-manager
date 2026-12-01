@@ -202,6 +202,7 @@ def run():
     check("the webhook was told when each archive started and when it finished", hooks.count("Offboarding: Mail Archive Started") == 2 and hooks.count("Offboarding: Mail Archived") == 2, (hooks.count("Started"), hooks.count("Mail Archived")))
 
     print("\n[suspend gate] archive done -> suspend no longer blocked by it")
+    o.post("/gws/offboarding/step", {"id": jid, "step": "move_address", "skip": True})
     st, r = o.step(jid, "suspend", False)
     check("suspend still waits for the transfer, not the archive", st == 409 and "Transfer" in r["message"], (st, r))
 

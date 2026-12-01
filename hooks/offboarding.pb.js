@@ -113,7 +113,7 @@ routerAdd("POST", "/gws/offboarding/case/update", (e) => {
         }
         if (b.options !== undefined && typeof b.options === "object") {
             var cur = h.asObject(rec.get("options")), opts = b.options;
-            var locked = { handover: ["handover"], groups: ["groups"], archive: ["archive_mail"] };
+            var locked = { handover: ["handover"], groups: ["groups"], archive: ["archive_mail"], move: ["move_address"] };
             for (var k in opts) {
                 if (locked[k] && !untouched(locked[k])) { e.json(409, { error: "locked", message: "Options for a step that has run can't change." }); return; }
                 cur[k] = opts[k];
@@ -197,7 +197,8 @@ routerAdd("GET", "/gws/offboarding/settings", (e) => {
     if (!h.requireAdmin(e, u)) return;
     var t = h.getUserConfig(e, u.id); if (!t) return;
     var s = o.settingsOf(t);
-    e.json(200, { closeDelayDays: s.closeDelayDays, archiveRetentionDays: s.archiveRetentionDays, defaultArchiveEmail: s.defaultArchiveEmail });
+    e.json(200, { closeDelayDays: s.closeDelayDays, archiveRetentionDays: s.archiveRetentionDays, defaultArchiveEmail: s.defaultArchiveEmail,
+        renamePrefix: s.renamePrefix });
 });
 
 routerAdd("POST", "/gws/offboarding/settings", (e) => {
@@ -226,9 +227,15 @@ routerAdd("POST", "/gws/offboarding/settings", (e) => {
             if (a && a.indexOf("@") < 0) { e.json(400, { error: "invalid_request", message: "defaultArchiveEmail must be an address" }); return; }
             cur.defaultArchiveEmail = a;
         }
+        if (b.renamePrefix !== undefined) {
+            var rp = o.lower(b.renamePrefix), pe = o.prefixError(rp);
+            if (pe) { e.json(400, { error: "invalid_request", message: pe }); return; }
+            cur.renamePrefix = rp;
+        }
         t.set("offboardingSettings", cur); $app.save(t);
         var s = o.settingsOf(t);
-        e.json(200, { closeDelayDays: s.closeDelayDays, archiveRetentionDays: s.archiveRetentionDays, defaultArchiveEmail: s.defaultArchiveEmail });
+        e.json(200, { closeDelayDays: s.closeDelayDays, archiveRetentionDays: s.archiveRetentionDays, defaultArchiveEmail: s.defaultArchiveEmail,
+            renamePrefix: s.renamePrefix });
     } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
 });
 
@@ -268,6 +275,26 @@ routerAdd("POST", "/gws/offboarding/cancel-close", (e) => {
     } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
 });
 
+// Cases deleted under the old "delete, then add the alias" flow: restore the
+// account, move the address the new way, delete again.
+routerAdd("POST", "/gws/offboarding/recover-address", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var o = require(__hooks + "/../lib/offboarding.js");
+    if (h.addCorsHeaders(e, "POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    var sa = h.decryptSAKey(t); if (!sa) { e.json(400, { error: "no_service_account" }); return; }
+    try {
+        var b = {};
+        try { b = JSON.parse(toString(e.request.body)) || {}; } catch (_) { b = {}; }
+        var rec = null;
+        try { rec = $app.findRecordById("offboardingCases", String(b.id || "")); } catch (_) { e.json(404, { error: "case_not_found" }); return; }
+        var r = o.recoverAddress(new o.Ctx(sa, t.get("adminEmail") || ""), t, rec, u, b);
+        e.json(r.code, r.body);
+    } catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
 // ── Worker ───────────────────────────────────────────────────────────────────
 //
 // Each tick: poll running Drive/Calendar transfers (cheap, all of them), then work
@@ -301,7 +328,29 @@ cronAdd("gws-offboarding-worker", "* * * * *", () => {
         }
     } catch (err) { console.log("gws-offboarding-worker error: " + String((err && err.message) || err)); }
 
-    // ── Close: scheduled deletion + alias ────────────────────────────────────
+    // ── Move the address: finish renames / alias moves that are waiting on Google ──
+    try {
+        var movers = $app.findRecordsByFilter("offboardingCases", 'status = "in_progress" || status = "waiting_close"', "+startedAt", 50, 0)
+            .filter(function (c) { return o.stepsOf(c).move_address.status === "running"; });
+        for (var mi = 0; mi < movers.length; mi++) {
+            var mc = movers[mi];
+            try {
+                var mOwner = $app.findRecordById("users", mc.get("createdBy"));
+                var mSa = h.decryptSAKey(mOwner);
+                if (!mSa) continue;
+                var mo = o.moveTick(new o.Ctx(mSa, mOwner.get("adminEmail") || ""), mc);
+                if (mo === "done") {
+                    // a case that was already finished (suspended) goes back to finished
+                    var fresh = $app.findRecordById("offboardingCases", mc.id), fs = o.stepsOf(fresh);
+                    if (fresh.get("status") === "in_progress" && fs.suspend.status === "done" && fs.close.status !== "scheduled") {
+                        fresh.set("status", "done"); fresh.set("finishedAt", new Date()); $app.save(fresh);
+                    }
+                }
+            } catch (merr) { console.log("gws-offboarding-worker move: " + String((merr && merr.message) || merr)); }
+        }
+    } catch (merr2) { console.log("gws-offboarding-worker move error: " + String((merr2 && merr2.message) || merr2)); }
+
+    // ── Close: scheduled deletion (+ legacy alias retry) ─────────────────────
     try {
         var due = $app.findRecordsByFilter("offboardingCases", 'status = "waiting_close"', "+closeAt", 20, 0);
         for (var di = 0; di < due.length; di++) {
@@ -314,7 +363,7 @@ cronAdd("gws-offboarding-worker", "* * * * *", () => {
                 var dOwner = $app.findRecordById("users", dc.get("createdBy"));
                 var dSa = h.decryptSAKey(dOwner);
                 if (!dSa) continue;
-                o.closeTick(new o.Ctx(dSa, dOwner.get("adminEmail") || ""), dc);
+                o.closeTick(new o.Ctx(dSa, dOwner.get("adminEmail") || ""), dc, dOwner);
             } catch (cerr) { console.log("gws-offboarding-worker close: " + String((cerr && cerr.message) || cerr)); }
         }
     } catch (cerr2) { console.log("gws-offboarding-worker close error: " + String((cerr2 && cerr2.message) || cerr2)); }

@@ -58,7 +58,7 @@ scope.
 | `gmail.readonly` | **Offboarding mail archive** — lets the app read mail in a leaver's mailbox so it can be copied. Used only by that step, and only for the person being offboarded. Granting it means the app *could* read any mailbox, so keep the archive step to cases you started |
 | `gmail.insert` | **Offboarding mail archive** — puts the copied messages into the archive account (like importing; nothing is sent) |
 | `gmail.labels` | **Offboarding mail archive** — creates the `Offboarded/<person> (month)` labels in the archive account |
-| `admin.directory.group` | **Offboarding close, optional** — only needed if a deleted person's address becomes an alias on a *group* |
+| `admin.directory.group` | **Offboarding, optional** — only needed when "Move the address" gives a leaver's address to a *group* instead of a person |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail

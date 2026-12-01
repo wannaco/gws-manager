@@ -185,9 +185,10 @@ def run():
     st, r = step(cid, "cut_access", False)
     import urllib.parse as up
     seq = [(l["m"], up.unquote(l["path"].split("/v1/")[1])) for l in writes_since(n0)]
-    exp = [("PUT", "users/jane@example.com"), ("DELETE", "users/jane@example.com/tokens/c-crm"), ("DELETE", "users/jane@example.com/tokens/c-drv"),
-           ("DELETE", "users/jane@example.com/tokens/c-sso"), ("DELETE", "users/jane@example.com/asps/1"),
-           ("POST", "users/jane@example.com/verificationCodes/invalidate"), ("POST", "users/jane@example.com/signOut")]
+    # by the immutable Directory id: the address may be renamed later in the process
+    exp = [("PUT", "users/u-jane"), ("DELETE", "users/u-jane/tokens/c-crm"), ("DELETE", "users/u-jane/tokens/c-drv"),
+           ("DELETE", "users/u-jane/tokens/c-sso"), ("DELETE", "users/u-jane/asps/1"),
+           ("POST", "users/u-jane/verificationCodes/invalidate"), ("POST", "users/u-jane/signOut")]
     check("real run: password, apps, app passwords, backup codes, sign out, in that order", seq == exp, seq)
     d = dirstate()["users"]["jane@example.com"]
     check("everything revoked", st == 200 and d["tokens"] == [] and d["asps"] == [] and d["signed_out"] and d["codes_invalidated"], d)
@@ -245,6 +246,10 @@ def run():
     check("cannot start it twice", st == 409, (st, again))
 
     print("\n[suspend gate] (11) while transfer runs and archive is neither done nor skipped")
+    st, r = step(cid, "suspend", False)
+    check("suspend locked (address not moved or skipped)", st == 409 and "Move the address" in r["message"], (st, r))
+    st, r = post("/gws/offboarding/step", {"id": cid, "step": "move_address", "skip": True})
+    check("moving the address can be skipped explicitly", st == 200 and r["case"]["steps"]["move_address"]["status"] == "skipped", (st, r))
     st, r = step(cid, "suspend", False)
     check("suspend locked (archive not done or skipped)", st == 409 and "Archive" in r["message"], (st, r))
     st, r = step(cid, "archive_mail", False, skip=True) if False else post("/gws/offboarding/step", {"id": cid, "step": "archive_mail", "skip": True})

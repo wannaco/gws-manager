@@ -280,7 +280,7 @@ empty) — once it expires there is no web route back in. **Set
 CLI to hand.
 
 **Doing the Google side for the first time?** That is a separate setup on Google's
-side — a GCP project, four APIs, a service account, and seventeen OAuth scopes
+side — a GCP project, four APIs, a service account, and eighteen OAuth scopes
 authorised in the Admin Console. Full walkthrough, automated and manual:
 
 **→ [Connect Google Workspace](GOOGLE-WORKSPACE.md)**
@@ -313,6 +313,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 - **User sync** — Directory API sync into a local cache (fast, offline-friendly)
 - **Drive exposure** — find every file shared outside the organisation, per user and per Shared Drive, with an exportable list, plus one-click fixes with preview and undo, and an optional scheduled scan that alerts your webhook about newly shared files (admins only). Works on every Workspace edition and covers folders. Reads sharing settings only: **no file contents are ever read or downloaded**, and no AI is involved
 - **Offboarding** — a guided, logged process for a leaver: see what is connected and what would break, cut access, hand over mail, transfer Drive and Calendar to a successor, fix group ownership, copy the mailbox byte for byte into an archive account, move their address to the successor or a group (the account is renamed with a prefix you choose, e.g. `former-jane@`, so nothing bounces), then suspend and, after a waiting period you can cancel, delete. Every step has a preview. Mail is copied as-is, never read or analysed (admins only)
+- **Onboarding** — prepare a new hire in the app, then create and activate their account at the date and hour your own procedure says, from a role template (OU, address pattern, aliases, groups, Shared Drives, calendars, signature, send-as, welcome message). Nothing is created in Google until the time you choose. Add hires by form, CSV, or a token-protected API (admins only)
 - **Audit webhook** — optional webhook URL receives audit events (domain.connect, signature.update, bulkApply, …)
 - **User roles** — `admin`, or `user` for helpdesk: read the domain and manage signatures without being able to change who has access to a mailbox. See [App roles](#app-roles-user-and-admin).
 

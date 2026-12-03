@@ -1,7 +1,7 @@
 # Onboarding — Templates, Scheduled Creation and Activation
 
 **Branch:** `feature/onboarding` (from `dev`; PR into `dev`)
-**Status:** spec, not started
+**Status:** built (see "As built"); VERIFY-N1 to N6 still need a real test domain
 **Scope:** prepare a new hire inside the app, then create and activate their Google
 Workspace account at the date and hour the organisation's own procedure says, set up
 from a role/department template: OU, address, aliases, groups, Shared Drives,
@@ -359,6 +359,35 @@ still pass. PocketBase 0.40.4 (the Dockerfile's `PB_VERSION`).
 - **VERIFY-N5** `messages/send` as `senderEmail` with only `gmail.send` granted.
 - **VERIFY-N6** Adding a Shared Drive member with `useDomainAdminAccess=true` as the
   admin, `sendNotificationEmail=false`.
+
+---
+
+## As built
+
+- Files: `backend/1795987720_add_onboarding.js`, `lib/onboarding.js`, `hooks/onboarding.pb.js`,
+  `frontend/js/onboarding.js`, `scripts/test/test_onboarding.py`. `lookupAddress` is exported from
+  `lib/offboarding.js` and reused, not copied.
+- **Preview is the default** on `/gws/onboarding/step`; a real `create` or `activate` also needs
+  `confirm: true`. A pending hire makes no Google write; a manual hire never fires on its own.
+- The worker does three things each tick (due creates, mailbox retries, due activations). A failed
+  create or a failed scheduled activation is **not** retried automatically (a retry would send
+  another password); the admin re-runs it.
+- Mailbox steps (calendars, signature, send-as) wait and retry every 5 minutes up to
+  `mailboxWaitHours`, then fail naming the licence as the first thing to check. "Not ready" is
+  classified as: 404, 400 `failedPrecondition` / "Mail service not enabled", 403 `domainPolicy`, or a
+  token that fails with `invalid_grant` for the new user (VERIFY-N2 must confirm the exact set).
+- Template pickers: groups (existing `/gws/groups`), Shared Drives (`GET /gws/onboarding/drives`,
+  drives.list as the admin, `drive.readonly`) and calendars (`GET /gws/onboarding/calendars`, the admin's
+  own calendar list). Each falls back to a typed id when the list can't be loaded, and says why.
+- `{first}` is the first given name; `{last}` is the family name with spaces removed
+  (De La Cruz becomes delacruz). Accents are folded, characters Google rejects are dropped.
+- The password: generated, sent to Google, and either mailed or returned once. A test greps the database,
+  its WAL, the PocketBase log, the webhook capture and the case/log JSON for it.
+- New scope: `gmail.send` (welcome message only). Everything else onboarding uses was already granted by
+  Drive exposure and offboarding.
+- Test harness: PocketBase now runs with `--automigrate=false`, and the harness creates the `domainUsers`
+  collection itself when it is missing (a real install gets it from the first Users sync).
+- **Not done / open:** movers (template diff) are a later phase; VERIFY-N1 to N6 need a real domain.
 
 ---
 

@@ -179,6 +179,7 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/gmail.insert   (Offboarding mail archive: writes into the archive account)"
     echo "    https://www.googleapis.com/auth/gmail.labels   (Offboarding mail archive: creates the archive labels)"
     echo "    https://www.googleapis.com/auth/admin.directory.group   (Offboarding close: only if the alias goes to a group)"
+    echo "    https://www.googleapis.com/auth/gmail.send   (Onboarding: sends the welcome message from the sender mailbox)"
 else
     echo "${RED}❌ Some checks failed. Review above.${NC}"
     exit 1

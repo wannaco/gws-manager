@@ -409,6 +409,7 @@ PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_remediation.py     # 
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_drive_schedule.py        # schedule + alerts
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding.py           # offboarding steps
 PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_close.py     # scheduled deletion
+PB_BIN=/path/to/pocketbase python3 scripts/test/test_onboarding.py            # onboarding (several minutes: waits on the worker)
 SIDECAR_BIN=/tmp/signer PB_BIN=/path/to/pocketbase python3 scripts/test/test_offboarding_archive.py   # mail archive via the real Go sidecar
 ```
 
@@ -564,11 +565,13 @@ gws-manager/
 ├── hooks/
 │   ├── main.pb.js              # PB hooks — every API route + the cron worker
 │   ├── drive.pb.js             # Drive exposure routes + gws-drive-worker
-│   └── offboarding.pb.js       # Offboarding routes + gws-offboarding-worker
+│   ├── offboarding.pb.js       # Offboarding routes + gws-offboarding-worker
+│   └── onboarding.pb.js        # Onboarding routes + gws-onboarding-worker
 ├── lib/
 │   └── helpers.js              # Shared helpers (auth, Google API, encryption)
 │   ├── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
-│   └── offboarding.js          # Offboarding: cases, inventory, steps
+│   ├── offboarding.js          # Offboarding: cases, inventory, steps
+│   └── onboarding.js           # Onboarding: templates, hires, steps, welcome mail
 ├── sidecar/
 │   └── main.go                 # Go RS256 JWT signer (compiled during docker build)
 ├── scripts/                    # install / start / manage / build helpers
@@ -620,6 +623,14 @@ gws-manager/
 | POST | `/gws/offboarding/step` | Preview (default) or run one step, or `skip` it (admin only) |
 | POST | `/gws/offboarding/case/update`, `/gws/offboarding/cancel` | Change options before a step runs / cancel (admin only) |
 | POST | `/gws/offboarding/schedule-close`, `/gws/offboarding/cancel-close` | Schedule deletion (typed confirmation) / cancel it (admin only) |
+| GET/POST | `/gws/onboarding/templates` (+ `/update`, `/delete`) | Role templates (admin only) |
+| POST | `/gws/onboarding/resolve-address` | Live address preview for the hire form (admin only) |
+| GET/POST | `/gws/onboarding/cases` · GET `/case` · POST `/case/update`, `/refresh-from-template`, `/cancel` · GET `/log` | Hires: list, create, edit while pending, refresh, cancel (admin only) |
+| POST | `/gws/onboarding/step` | Preview (default) or run one step; `create` and `activate` also need `confirm: true` (admin only) |
+| GET/POST | `/gws/onboarding/settings` | Default create/activate rules, time zone offset, sender mailbox (admin only) |
+| POST | `/gws/onboarding/import` | CSV rows: validation report by default; a real run makes pending hires only (admin only) |
+| GET/POST | `/gws/onboarding/api-tokens` (+ `/revoke`) | Manage API tokens (admin only) |
+| POST | `/gws/onboarding/api/hires` | **Token auth, no session.** Creates a pending hire only; the same `externalRef` returns the same hire |
 | GET/POST | `/gws/offboarding/settings` | Close delay, archive retention, default archive account (admin only) |
 
 ### Login Flow

@@ -523,3 +523,11 @@ details > summary { cursor: pointer; }
   .ob-step { grid-template-columns: 2rem 1fr; }
   .ob-step .ob-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 2.875rem; }
 }
+
+/* Onboarding */
+.on-grid { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+@media (min-width: 640px) { .on-grid.two { grid-template-columns: 1fr 1fr; } }
+.on-addr { font-size: .8125rem; padding: .4rem .6rem; border-radius: .5rem; background: oklch(var(--b2)); }
+.on-addr.bad { background: oklch(var(--er) / .1); color: oklch(var(--er)); }
+.on-pw { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.05rem; letter-spacing: .03em; padding: .75rem 1rem;
+  border-radius: .75rem; background: oklch(var(--b2)); border: 1px dashed oklch(var(--bc) / .3); word-break: break-all; user-select: all; }

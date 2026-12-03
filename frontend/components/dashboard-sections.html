@@ -338,6 +338,33 @@
     </div>
   </div>
 
+  <!-- ── Onboarding (admin only) ────────────────────────────────────────────── -->
+  <div id="section-onboarding" class="hidden fade-in">
+    <div id="on-main">
+      <div class="gws-page-head">
+        <div>
+          <h2 class="gws-h2">Onboarding</h2>
+          <p class="gws-sub">Prepare a new hire here. Nothing is created in Google until the time you choose, and the person gets a usable password only when you activate them.</p>
+        </div>
+        <div class="flex gap-2">
+          <button class="btn btn-outline btn-sm" onclick="onImport()">Import CSV</button>
+          <button class="btn btn-primary btn-sm" onclick="onNewHire()">New hire</button>
+        </div>
+      </div>
+      <div class="tabs tabs-boxed mb-3 w-fit max-w-full overflow-x-auto flex-nowrap">
+        <a class="tab tab-active whitespace-nowrap" id="on-tab-hires" onclick="onTab('hires')">Hires</a>
+        <a class="tab whitespace-nowrap" id="on-tab-templates" onclick="onTab('templates')">Templates</a>
+        <a class="tab whitespace-nowrap" id="on-tab-settings" onclick="onTab('settings')">Settings</a>
+      </div>
+      <div id="on-panel"></div>
+    </div>
+    <div id="on-case-view" class="hidden"></div>
+    <dialog id="on-dialog" class="modal">
+      <div class="modal-box max-w-2xl" id="on-dialog-body"></div>
+      <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+    </dialog>
+  </div>
+
   <!-- ── Offboarding (admin only) ───────────────────────────────────────────── -->
   <div id="section-offboarding" class="hidden fade-in">
     <div id="ob-list-view">

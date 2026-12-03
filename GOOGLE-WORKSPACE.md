@@ -36,7 +36,7 @@ without a billing account attached.
 
 ## The OAuth scopes
 
-Seventeen. The app requests exactly these, and DWD authorises exactly these — a mismatch
+Eighteen. The app requests exactly these, and DWD authorises exactly these — a mismatch
 in either direction produces `401`/`403` at run time, on the feature that needs the
 scope.
 
@@ -59,6 +59,8 @@ scope.
 | `gmail.insert` | **Offboarding mail archive** — puts the copied messages into the archive account (like importing; nothing is sent) |
 | `gmail.labels` | **Offboarding mail archive** — creates the `Offboarded/<person> (month)` labels in the archive account |
 | `admin.directory.group` | **Offboarding, optional** — only needed when "Move the address" gives a leaver's address to a *group* instead of a person |
+| `gmail.send` | **Onboarding welcome message** — used only to send onboarding welcome messages from the sender mailbox you choose in the Onboarding settings (for example `it@`). It sends from that one mailbox and reads nothing |
+| `admin.directory.orgunit.readonly` | **Onboarding, optional** — lists your org units so the template editor can offer them in a list. Without it you can still type the path. |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -166,7 +168,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the seventeen scopes
+### 6. Authorise the nineteen scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -198,7 +200,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all seventeen, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all nineteen, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -218,7 +220,9 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/gmail.readonly,
    https://www.googleapis.com/auth/gmail.insert,
    https://www.googleapis.com/auth/gmail.labels,
-   https://www.googleapis.com/auth/admin.directory.group
+   https://www.googleapis.com/auth/admin.directory.group,
+   https://www.googleapis.com/auth/gmail.send,
+   https://www.googleapis.com/auth/admin.directory.orgunit.readonly
    ```
 
 7. **Authorize**.
@@ -238,6 +242,7 @@ DWD changes can take a few minutes to propagate.
 | Adding a send-as alias fails | The `admin.directory.user` **write** scope is missing — it is easy to omit because `…user.readonly` looks like enough |
 | Drive exposure scan fails at once with "not authorised" | `drive.metadata.readonly` (and, for Shared Drives, `drive.readonly`) is missing from the Domain-wide delegation entry. Edit the entry and add it |
 | Drive exposure: fixing sharing fails with "write scope not authorised" | The `drive` scope is missing from the Domain-wide delegation entry. Add it; scanning is unaffected |
+| Onboarding welcome fails naming `gmail.send` | The scope is missing from the Domain-wide delegation entry. Account creation does not need it; only the welcome message does |
 | Offboarding step fails naming a scope | That scope is missing from the Domain-wide delegation entry. Copy it from the message, add it, and run the step again |
 | Drive exposure: Shared Drives "skipped: … insufficient authentication scopes" | `drive.readonly` is missing. My Drive results are fine; add the scope and scan again |
 | `invalid_grant` | The service-account key was deleted or rotated; create a new one and re-upload |

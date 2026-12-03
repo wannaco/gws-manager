@@ -104,7 +104,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "invalid_grant"})
             return self._send(200, {"access_token": sub + "|" + claim.get("scope", ""), "expires_in": 3600})
 
-        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/")):
+        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/", "/calendar/v3/")):
             return self._admin(method, path, q, body)
 
         if not path.startswith("/drive/v3/"):
@@ -135,14 +135,15 @@ class H(BaseHTTPRequestHandler):
 
     # -- Directory, Data Transfer, Gmail settings (offboarding) --------------
     NEEDS = [  # (path fragment, required scope substring)
-        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail."),
+        ("/orgunits", "admin.directory.orgunit"), ("/upload/gmail/", "gmail.insert"), ("/messages/send", "gmail.send"), ("/calendar/", "auth/calendar"),
+        ("/labels", "gmail."), ("/messages", "gmail."),
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
         ("/datatransfer/", "admin.datatransfer"), ("/members", "admin.directory.group"),
         ("/groups", "admin.directory.group"), ("/settings/delegates", "gmail.settings.sharing"),
         ("/settings/forwardingAddresses", "gmail.settings.sharing"), ("/settings/autoForwarding", "gmail.settings.sharing"),
-        ("/settings/vacation", "gmail.settings.basic"), ("/profile", "gmail."),
-        ("/users/", "admin.directory.user"),
+        ("/settings/vacation", "gmail.settings.basic"), ("/settings/sendAs", "gmail.settings"), ("/profile", "gmail."),
+        ("/users/", "admin.directory.user"), ("/directory/v1/users", "admin.directory.user"),
     ]
 
     def _admin(self, method, path, q, body):
@@ -161,6 +162,9 @@ class H(BaseHTTPRequestHandler):
         d = cfg.setdefault("dir", {})
         users, groups = d.setdefault("users", {}), d.setdefault("groups", {})
         segs = path.split("/")
+        # ---- Org units (onboarding picker)
+        if segs[-1] == "orgunits" and method == "GET":
+            return self._send(200, {"organizationUnits": [{"orgUnitPath": x, "name": x.strip("/")} for x in d.get("orgunits", ["/Sales", "/Support"])]})
         # ---- Data Transfer
         if "/datatransfer/v1/" in path:
             if segs[-1] == "applications":
@@ -176,6 +180,30 @@ class H(BaseHTTPRequestHandler):
                 tr["polls"] += 1
                 code = d.get("transfer_result", "completed") if tr["polls"] >= d.get("transfer_polls", 2) else "inProgress"
                 return self._send(200, {"id": tr["id"], "overallTransferStatusCode": code})
+        # ---- Calendar (onboarding): the person's calendar list
+        if path.startswith("/calendar/v3/"):
+            if self._not_ready(d, sub):
+                return self._err(404, "notFound", "Not Found")
+            cal = d.setdefault("calendars", {}).setdefault(sub, [])
+            if segs[-1] == "calendarList" and method == "GET":
+                return self._send(200, {"items": [{"id": c, "summary": c.split("@")[0]} for c in cal]})
+            if segs[-1] == "calendarList" and method == "POST":
+                cid = (data or {}).get("id", "")
+                if cid in d.get("calendars_missing", []):
+                    return self._err(404, "notFound", "Not Found")
+                if cid in cal:
+                    return self._err(409, "duplicate", "Already Exists")
+                cal.append(cid)
+                return self._send(200, {"id": cid})
+            return self._err(404, "notFound", "no route " + path)
+        # ---- Gmail: send a message (onboarding welcome)
+        if path.startswith("/gmail/v1/users/") and segs[-2:] == ["messages", "send"] and method == "POST":
+            import base64 as _b64
+            who = urllib.parse.unquote(segs[4])
+            raw = (data or {}).get("raw", "")
+            msg = _b64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "replace")
+            d.setdefault("sent", []).append({"from": who, "raw": msg})
+            return self._send(200, {"id": "sent%d" % len(d["sent"]), "labelIds": ["SENT"]})
         # ---- Gmail: mailbox (list / raw get / labels / multipart insert)
         if path.startswith(("/gmail/v1/users/", "/upload/gmail/v1/users/")):
             mb_res = self._mailbox(method, path, q, d, segs)
@@ -188,6 +216,31 @@ class H(BaseHTTPRequestHandler):
             tail = "/".join(segs[5:])
             if tail == "profile":
                 return self._send(200, {"emailAddress": who, "messagesTotal": users.get(who, {}).get("messages", 0)})
+            if tail.startswith("settings/sendAs"):
+                if self._not_ready(d, who):
+                    return self._err(400, "failedPrecondition", "Mail service not enabled")
+                sas = g.setdefault("sendAs", [{"sendAsEmail": who, "isPrimary": True, "isDefault": True, "verificationStatus": "accepted", "signature": ""}])
+                if tail == "settings/sendAs" and method == "GET":
+                    return self._send(200, {"sendAs": sas})
+                if tail == "settings/sendAs" and method == "POST":
+                    if any(x["sendAsEmail"] == data["sendAsEmail"] for x in sas):
+                        return self._err(409, "alreadyExists", "Duplicate")
+                    item = {"sendAsEmail": data["sendAsEmail"], "displayName": data.get("displayName", ""), "treatAsAlias": data.get("treatAsAlias"),
+                            "isPrimary": False, "isDefault": False, "verificationStatus": "accepted", "signature": ""}
+                    sas.append(item)
+                    return self._send(200, item)
+                addr = urllib.parse.unquote(tail.split("/", 2)[2])
+                item = next((x for x in sas if x["sendAsEmail"] == addr), None)
+                if not item:
+                    return self._err(404, "notFound", "Not Found")
+                if method == "PATCH":
+                    item.update({k: v for k, v in data.items() if k in ("signature", "displayName", "isDefault")})
+                    if data.get("isDefault"):
+                        for x in sas:
+                            if x is not item:
+                                x["isDefault"] = False
+                    return self._send(200, item)
+                return self._send(200, item)
             if tail == "settings/vacation":
                 if method == "PUT":
                     g["vacation"] = data
@@ -259,6 +312,16 @@ class H(BaseHTTPRequestHandler):
                     return self._err(409, "duplicate", "Entity already exists.")
                 grp.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
+        # ---- Directory: create a user (409 when the address is taken, like the real API)
+        if path.endswith("/directory/v1/users") and method == "POST":
+            email = (data or {}).get("primaryEmail", "").lower()
+            if self._address_taken(users, groups, email):
+                return self._err(409, "duplicate", "Entity already exists.")
+            rec = {"id": "u-new%d" % (len(users) + 1), "isAdmin": False, "isDelegatedAdmin": False, "suspended": False, "archived": False,
+                   "orgUnitPath": data.get("orgUnitPath", "/"), "tokens": [], "asps": [], "messages": 0, "created": data,
+                   "password": data.get("password"), "changePasswordAtNextLogin": data.get("changePasswordAtNextLogin")}
+            users[email] = rec
+            return self._send(200, {"id": rec["id"], "primaryEmail": email})
         # ---- Directory: users
         if "/directory/v1/users/" in path:
             i = segs.index("users")
@@ -475,6 +538,14 @@ class H(BaseHTTPRequestHandler):
             return True
         return None
 
+    def _not_ready(self, d, who):
+        """A new mailbox is not usable for the first N calls (set d["not_ready"][email] = N)."""
+        nr = d.setdefault("not_ready", {})
+        if nr.get(who, 0) > 0:
+            nr[who] -= 1
+            return True
+        return False
+
     def _about(self, sub):
         cfg = STATE["config"]
         st = cfg.get("dir", {}).get("storage", {}).get(sub)
@@ -558,6 +629,15 @@ class H(BaseHTTPRequestHandler):
                 if sub != cfg.get("admin"):
                     return self._err(403, "forbidden", "admin only")
                 return self._send(200, self._page(d["members"], q, "permissions"))
+            if method == "POST":
+                _, scope = self._sub()
+                if scope != "https://www.googleapis.com/auth/drive":
+                    return self._err(403, "insufficientPermissions", "Request had insufficient authentication scopes.")
+                p = json.loads(body or "{}")
+                d.setdefault("added", []).append({"emailAddress": p.get("emailAddress"), "role": p.get("role"), "sub": sub, "q": q})
+                if d.get("add_fail") == p.get("emailAddress") or d.get("drive_add_fail") == d["id"]:
+                    return self._err(403, "forbidden", "cannot add")
+                return self._send(200, {"id": "perm-" + str(len(d["added"])), "type": "user", "role": p.get("role")})
             return self._err(405, "notAllowed", "n/a")
         owner, f = self._find_file(fid)
         if f is None:

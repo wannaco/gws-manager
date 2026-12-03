@@ -72,7 +72,7 @@ class Server:
         self.proc = subprocess.Popen(
             [PB_BIN, "serve", "--http=127.0.0.1:%d" % PB_PORT, "--dir=" + DATA,
              "--hooksDir=" + os.path.join(REPO, "hooks"),
-             "--migrationsDir=" + os.path.join(REPO, "backend"),
+             "--migrationsDir=" + os.path.join(REPO, "backend"), "--automigrate=false",   # never write stray migration files into the repo
              "--publicDir=" + os.path.join(REPO, "frontend")],
             cwd=REPO, env=env, stdout=open("/tmp/gws-drive-test-pb.log", "ab"), stderr=subprocess.STDOUT)
         for _ in range(100):
@@ -124,11 +124,15 @@ def api(method, path, body=None, who="admin"):
     return http(method, PB + path, body, TOK.get(who))
 
 
+def t_status(token, coll):
+    return http("GET", PB + "/api/collections/%s" % coll, None, token)[0]
+
+
 def setup():
     shutil.rmtree(DATA, ignore_errors=True)
     os.makedirs(DATA)
     subprocess.run([PB_BIN, "superuser", "upsert", SU_EMAIL, SU_PASS, "--dir=" + DATA,
-                    "--migrationsDir=" + os.path.join(REPO, "backend")],
+                    "--migrationsDir=" + os.path.join(REPO, "backend"), "--automigrate=false"],
                    cwd=REPO, check=True, capture_output=True)
     SERVER.start()
     st, r = http("POST", PB + "/api/collections/_superusers/auth-with-password",
@@ -136,6 +140,12 @@ def setup():
     assert st == 200, r
     su = r["token"]
     TOK["su"] = su
+    # The directory cache is created by the first Users sync in a real install. A fresh
+    # test database has none, so create it the way the sync does when it is missing.
+    if t_status(su, "domainUsers") != 200:
+        st, r = http("POST", PB + "/api/collections", {"name": "domainUsers", "type": "base", "fields": [
+            {"name": "primaryEmail", "type": "text", "required": True, "unique": True}, {"name": "name", "type": "text"}]}, su)
+        assert st == 200, r
     for em in ["alice", "bob", "carol", "dave", "erin", "frank", "admin"]:
         st, r = http("POST", PB + "/api/collections/domainUsers/records",
                      {"primaryEmail": em + "@example.com", "name": em}, su)

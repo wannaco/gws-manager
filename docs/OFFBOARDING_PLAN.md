@@ -58,7 +58,7 @@ where noted.
 | 5 | **Transfer Drive & Calendar** | Google Data Transfer to the successor | Yes |
 | 6 | **Groups** | Remove from all groups; where the user was the only owner, make the successor an owner | Yes |
 | 7 | **Suspend** | Suspend the account | Yes |
-| 8 | **Close** (scheduled, optional) | After a waiting period: delete the user, then add their address as an alias on the successor or a group | Yes, irreversible |
+| 8 | **Close** (scheduled, optional) | After a waiting period: delete the (renamed) user. The address was already moved by "Move the address" | Yes, irreversible |
 
 **Order rules:**
 - Step 2 requires Step 1 done and the admin ticking "I've reviewed connected apps"
@@ -462,6 +462,23 @@ Scenarios, each automated:
 
 Write the answers into this file, as was done for the Drive exposure plan.
 
+**Answered on a real Workspace domain (test deployment, 2026-12-01):**
+
+- **VERIFY-O5:** after `users.delete`, Google refused the address as an alias on
+  the successor; a real case sat in the old daily retry. That is why the address
+  is now moved *before* deletion ("Move the address", above). Superseded.
+- **Move the address** (rename → remove the old address from the renamed account →
+  add it to the successor) completed on a real account.
+- **Recovery** of that stuck case completed: `users/{id}/undelete`, re-suspend,
+  rename of the restored **suspended** account, alias moved to the successor, then
+  deleted again. So a suspended account can be renamed and can give up its old
+  address.
+- Not measured: how long Google took to attach the old address to the renamed
+  account, or to accept it on the successor (the step waits and retries; no
+  timing was recorded).
+
+VERIFY-O1 to O4, O6 and O7 are still open.
+
 ---
 
 ## As built: Phase 1
@@ -524,16 +541,47 @@ Write the answers into this file, as was done for the Drive exposure plan.
   naming all three.
 - Re-running a failed archive keeps what was copied and retries the rest.
 
+**Move the address (added 2026-12-01, replaces "delete, then add the alias")**
+
+Deleting first does not work: Google holds a deleted user's address for 20 days (so the
+user can be restored) and alias changes take up to 24 hours, so mail to it bounced for
+days while the old close step retried once a day. The address now moves **before**
+anything is deleted, as step 3 (after cut access, before handover):
+
+1. Rename the account `jane@` → `<prefix>jane@`. The prefix is typed by the admin on the
+   step (default `former-`; the last one used becomes the default, also settable via
+   `POST /gws/offboarding/settings {renamePrefix}`). Google keeps `jane@` on the renamed
+   account as an alias, so no mail is lost while this runs.
+2. Remove `jane@` from the renamed account (waits up to 3 minutes for Google to attach it;
+   if it never appears there is nothing to remove).
+3. Add `jane@` as an alias on the successor or a group (`options.move.target`).
+
+Each phase checks the current state first, so it is safe to repeat. The route runs it
+inline; the worker finishes whatever is left. Transient errors are retried every minute
+for 30 minutes, then every 15 minutes, and given up after 24 hours (Google's stated
+propagation time). Permanent errors (renamed address already taken, bad prefix, unknown
+target) fail at once. After the rename every call uses the Directory id or the new
+address (`currentEmail` on the case); `userEmail` stays the original address. Suspend
+requires this step done or skipped. Once moved, the handover step skips auto-reply and
+forwarding (mail no longer reaches the old mailbox) and only sets delegation.
+
+Cases deleted under the old flow (close step `running` with `aliasPending`) are recovered
+with `POST /gws/offboarding/recover-address {id, prefix}`: undelete (within 20 days),
+keep suspended, move the address, then delete again (deletion was already confirmed). A
+legacy `closeAction: "delete_and_alias"` still scheduled is carried out by moving the
+address first, then deleting. Tests: `test_offboarding_move.py`.
+
 **Phase 3: close**
 - `POST /gws/offboarding/schedule-close` needs the account suspended and the leaver's
   address typed exactly (case-insensitive); `cancel-close` returns the case to `done`.
   Re-scheduling replaces the date. The alias target may be a user or a group (looked up).
 - When due, the worker re-checks that the archive and transfer are done or skipped and the
   account is suspended; if not it aborts, logs why and puts the case back in progress. It
-  then deletes the user; for `delete_and_alias` it adds the alias, retrying **daily for 7
-  days** and logging each attempt (VERIFY-O5), and the case stays `waiting_close` until the
-  alias lands or the attempts run out.
-- A group alias needs the extra scope `admin.directory.group` (not in the original plan).
+  then deletes the user by its Directory id. `closeAction` is now just `delete`
+  (`delete_only` is accepted as the old name). *Superseded:* the original
+  `delete_and_alias` retried the alias daily for 7 days after deletion; see "Move the
+  address" above.
+- A group as the address target needs the extra scope `admin.directory.group`.
 - Deletion permanently deletes the data in Google, including anything held in Vault; the
   dialog says so in those words.
 - Archived-message dedupe rows of cases finished longer than the retention setting are purged.

@@ -35,6 +35,13 @@ def g(gid, name, members):
             "members": [{"email": e, "role": r} for e, r in members]}
 
 
+def small_mailbox(n, size):
+    import base64
+    msgs = [{"id": "m%d" % i, "labelIds": ["INBOX"], "raw": base64.urlsafe_b64encode(b"x" * size).decode().rstrip("=")} for i in range(n)]
+    labels = [{"id": x, "name": x, "type": "system"} for x in ("INBOX", "SENT", "DRAFT", "UNREAD", "STARRED", "SPAM", "TRASH")]
+    return {"messages": msgs, "labels": labels, "inserted": []}
+
+
 def fixture():
     jane_tokens = [
         {"clientId": "c-crm", "displayText": "CRM Sync", "scopes": ["https://mail.google.com/"], "nativeApp": False, "anonymous": False},
@@ -44,7 +51,7 @@ def fixture():
     files = [{"id": "j%d" % i, "name": "doc %d" % i, "shared": False, "permissions": []} for i in range(29)]
     files.append({"id": "scr1", "name": "Invoice automation", "mimeType": "application/vnd.google-apps.script", "shared": False, "permissions": []})
     users = {
-        "jane@example.com": U("u-jane", tokens=jane_tokens, asps=[{"codeId": 1, "name": "Thunderbird"}], messages=1234),
+        "jane@example.com": U("u-jane", tokens=jane_tokens, asps=[{"codeId": 1, "name": "Thunderbird"}], messages=40),
         "sam@example.com": U("u-sam"),
         "archive@example.com": U("u-arch"),
         "root@example.com": U("u-root", isAdmin=True),
@@ -65,11 +72,11 @@ def fixture():
         "users": {"jane@example.com": {"files": files}, "kate@example.com": {"files": []}, "lee@example.com": {"files": []},
                   "archive@example.com": {"files": []}},
         "drives": [],
-        "dir": {"users": users, "groups": groups,
+        "dir": {"users": users, "groups": groups, "mailbox": {"jane@example.com": small_mailbox(40, 1000)},
                 "apps": [{"id": DRIVE_ID, "name": "Drive and Docs"}, {"id": CAL_ID, "name": "Calendar"}, {"id": "1", "name": "Gmail"}],
                 "storage": {
                     "jane@example.com": {"limit": "15000000000", "usage": str(5 * GB), "usageInDrive": str(3 * GB), "usageInDriveTrash": str(GB // 2)},
-                    "archive@example.com": {"limit": str(2 * GB), "usage": str(int(1.8 * GB)), "usageInDrive": "0", "usageInDriveTrash": "0"},
+                    "archive@example.com": {"limit": "2000000", "usage": "1990000", "usageInDrive": "0", "usageInDriveTrash": "0"},
                     "sam@example.com": {"limit": str(100 * GB), "usage": "0", "usageInDrive": "0", "usageInDriveTrash": "0"}},
                 "transfer_polls": 2},
     }
@@ -156,8 +163,10 @@ def run():
     check("sole-owner groups flagged (not the co-owned one)", so == ["ops@example.com", "sales@example.com"], so)
     check("Apps Script project listed", [s["name"] for s in inv["scripts"]] == ["Invoice automation"], inv.get("scripts"))
     check("owned files counted", inv["drive"]["count"] == 30, inv.get("drive"))
-    check("mail size approximate = usage - drive - trash", abs(inv["storage"]["mailApprox"] - int(1.5 * GB)) < 10, inv.get("storage"))
-    check("mail count from the profile", inv["mailCount"]["messages"] == 1234, inv.get("mailCount"))
+    check("mail size is measured from the messages (40 x 1000 bytes), not from account storage", inv["mailSize"]["source"] == "sample" and
+          inv["mailSize"]["exact"] is True and inv["mailSize"]["bytes"] == 40000, inv.get("mailSize"))
+    check("the old storage-based figure (1.5 GB) is not what is reported", inv["mailSize"]["bytes"] < GB, inv.get("mailSize"))
+    check("mail count from the profile", inv["mailCount"]["messages"] == 40, inv.get("mailCount"))
     check("low archive space warns", inv["archiveSpace"]["enough"] is False, inv.get("archiveSpace"))
     kinds = sorted(set(x["kind"] for x in inv["moveFirst"]))
     check("'Move these first' lists apps, scripts and groups", kinds == ["app", "group", "script"], kinds)
@@ -176,9 +185,10 @@ def run():
     st, r = step(cid, "cut_access", False)
     import urllib.parse as up
     seq = [(l["m"], up.unquote(l["path"].split("/v1/")[1])) for l in writes_since(n0)]
-    exp = [("PUT", "users/jane@example.com"), ("DELETE", "users/jane@example.com/tokens/c-crm"), ("DELETE", "users/jane@example.com/tokens/c-drv"),
-           ("DELETE", "users/jane@example.com/tokens/c-sso"), ("DELETE", "users/jane@example.com/asps/1"),
-           ("POST", "users/jane@example.com/verificationCodes/invalidate"), ("POST", "users/jane@example.com/signOut")]
+    # by the immutable Directory id: the address may be renamed later in the process
+    exp = [("PUT", "users/u-jane"), ("DELETE", "users/u-jane/tokens/c-crm"), ("DELETE", "users/u-jane/tokens/c-drv"),
+           ("DELETE", "users/u-jane/tokens/c-sso"), ("DELETE", "users/u-jane/asps/1"),
+           ("POST", "users/u-jane/verificationCodes/invalidate"), ("POST", "users/u-jane/signOut")]
     check("real run: password, apps, app passwords, backup codes, sign out, in that order", seq == exp, seq)
     d = dirstate()["users"]["jane@example.com"]
     check("everything revoked", st == 200 and d["tokens"] == [] and d["asps"] == [] and d["signed_out"] and d["codes_invalidated"], d)
@@ -237,6 +247,10 @@ def run():
 
     print("\n[suspend gate] (11) while transfer runs and archive is neither done nor skipped")
     st, r = step(cid, "suspend", False)
+    check("suspend locked (address not moved or skipped)", st == 409 and "Move the address" in r["message"], (st, r))
+    st, r = post("/gws/offboarding/step", {"id": cid, "step": "move_address", "skip": True})
+    check("moving the address can be skipped explicitly", st == 200 and r["case"]["steps"]["move_address"]["status"] == "skipped", (st, r))
+    st, r = step(cid, "suspend", False)
     check("suspend locked (archive not done or skipped)", st == 409 and "Archive" in r["message"], (st, r))
     st, r = step(cid, "archive_mail", False, skip=True) if False else post("/gws/offboarding/step", {"id": cid, "step": "archive_mail", "skip": True})
     check("archive can be skipped explicitly", st == 200 and r["case"]["steps"]["archive_mail"]["status"] == "skipped", (st, r))
@@ -272,6 +286,7 @@ def run():
     inv2 = r["case"]["inventory"]
     check("a missing scope on one item does not stop the inventory", st == 200 and any(e["item"] == "mail count" and "gmail.metadata" in e["needsScope"] for e in inv2["errors"]) and
           inv2["drive"] is not None, inv2.get("errors"))
+    check("without sampling, mail size falls back to a labelled UPPER BOUND", inv2["mailSize"]["source"] == "storage" and inv2["mailSize"]["upperBound"] is True, inv2.get("mailSize"))
     cfgd["dwd_missing"] = []
     t.http("POST", t.MOCK + "/__config", cfgd)
     post("/gws/offboarding/cancel", {"id": lid})

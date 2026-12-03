@@ -135,7 +135,7 @@ class H(BaseHTTPRequestHandler):
 
     # -- Directory, Data Transfer, Gmail settings (offboarding) --------------
     NEEDS = [  # (path fragment, required scope substring)
-        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail.readonly"),
+        ("/upload/gmail/", "gmail.insert"), ("/labels", "gmail."), ("/messages", "gmail."),
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
         ("/datatransfer/", "admin.datatransfer"), ("/members", "admin.directory.group"),
@@ -249,24 +249,54 @@ class H(BaseHTTPRequestHandler):
                     grp["members"].remove(m)
                     self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
                     return
+            if rest[:1] == ["aliases"] and method == "GET":
+                return self._send(200, {"aliases": [{"alias": a} for a in grp.get("aliases", [])]})
             if rest[:1] == ["aliases"] and method == "POST":
                 if d.get("alias_fail_count", 0) > 0:
                     d["alias_fail_count"] -= 1
                     return self._err(409, "duplicate", "Entity already exists (address still reserved)")
+                if self._address_taken(users, groups, data["alias"]):
+                    return self._err(409, "duplicate", "Entity already exists.")
                 grp.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
         # ---- Directory: users
         if "/directory/v1/users/" in path:
             i = segs.index("users")
-            email = urllib.parse.unquote(segs[i + 1])
-            usr = users.get(email)
+            rest = segs[i + 2:]
+            # Like the real API: a user is found by primary address, alias or id.
+            # A deleted user is found only by id (that is how undelete addresses it).
+            email, usr = self._find_user(users, urllib.parse.unquote(segs[i + 1]), by_id_only_if_deleted=True)
             if not usr:
                 return self._err(404, "notFound", "Resource Not Found: userKey")
-            rest = segs[i + 2:]
+            if rest == ["undelete"] and method == "POST":
+                if not usr.get("deleted"):
+                    return self._err(400, "invalid", "User is not deleted")
+                if d.get("undelete_fail"):
+                    return self._err(404, "notFound", "Resource Not Found: userKey")
+                usr["deleted"] = False
+                usr["undeleted"] = True
+                self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
+                return
+            if usr.get("deleted"):
+                return self._err(404, "notFound", "Resource Not Found: userKey")
             if not rest:
                 if method == "GET":
-                    return self._send(200, {k: usr.get(k) for k in ("id", "primaryEmail", "name", "isAdmin", "isDelegatedAdmin", "suspended", "archived", "orgUnitPath")} | {"primaryEmail": email})
+                    pend = usr.get("_pending_alias")
+                    if pend:   # Google attaches the old address a little after a rename
+                        pend["left"] -= 1
+                        if pend["left"] <= 0:
+                            usr.setdefault("aliases", []).append(pend["alias"]); usr.pop("_pending_alias")
+                    return self._send(200, {k: usr.get(k) for k in ("id", "primaryEmail", "name", "isAdmin", "isDelegatedAdmin", "suspended", "archived", "orgUnitPath")} |
+                                      {"primaryEmail": email, "aliases": list(usr.get("aliases", []))})
                 if method == "PUT":
+                    new = (data or {}).get("primaryEmail")
+                    if new and new != email:
+                        if d.get("rename_fail"):
+                            return self._err(500, "backendError", "rename failed")
+                        if self._address_taken(users, groups, new, ignore_user=usr):
+                            return self._err(409, "duplicate", "Entity already exists.")
+                        self._rename_user(d, users, groups, email, new)
+                        email = new
                     for k in ("suspended", "password", "changePasswordAtNextLogin"):
                         if k in data:
                             usr[k] = data[k]
@@ -302,9 +332,67 @@ class H(BaseHTTPRequestHandler):
                 if d.get("alias_fail_count", 0) > 0:
                     d["alias_fail_count"] -= 1
                     return self._err(409, "duplicate", "Entity already exists (address still reserved)")
+                if self._address_taken(users, groups, data["alias"]):
+                    return self._err(409, "duplicate", "Entity already exists.")
                 usr.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
+            if rest[:1] == ["aliases"] and len(rest) == 2 and method == "DELETE":
+                al = urllib.parse.unquote(rest[1])
+                if al not in usr.get("aliases", []):
+                    return self._err(404, "notFound", "alias")
+                usr["aliases"].remove(al)
+                self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
+                return
         return self._err(404, "notFound", "no route " + path)
+
+    # -- Directory helpers ----------------------------------------------------
+    @staticmethod
+    def _find_user(users, key, by_id_only_if_deleted=False):
+        if key in users:
+            u = users[key]
+            if not (by_id_only_if_deleted and u.get("deleted")):
+                return key, u
+        for em, u in users.items():
+            if u.get("id") == key:
+                return em, u
+        for em, u in users.items():
+            if key in u.get("aliases", []) and not u.get("deleted"):
+                return em, u
+        return None, None
+
+    @staticmethod
+    def _address_taken(users, groups, addr, ignore_user=None):
+        """An address is in use while any user (even a deleted one, which Google
+        holds for 20 days) has it as primary, or any user or group has it as alias."""
+        for em, u in users.items():
+            if u is ignore_user:
+                continue
+            if em == addr or addr in u.get("aliases", []):
+                return True
+        for g in groups.values():
+            if g.get("email") == addr or addr in g.get("aliases", []):
+                return True
+        return False
+
+    @staticmethod
+    def _rename_user(d, users, groups, old, new):
+        u = users.pop(old)
+        users[new] = u
+        delay = d.get("rename_alias_delay_gets", 0)
+        if d.get("rename_no_auto_alias"):
+            pass
+        elif delay:
+            u["_pending_alias"] = {"alias": old, "left": delay}
+        else:
+            u.setdefault("aliases", []).append(old)
+        u.setdefault("renames", []).append([old, new])
+        for g in groups.values():          # memberships follow the account
+            for m in g["members"]:
+                if m["email"] == old:
+                    m["email"] = new
+        for k in ("mailbox", "gmail", "storage"):
+            if old in d.get(k, {}):
+                d[k][new] = d[k].pop(old)
 
 
     def _mailbox(self, method, path, q, d, segs):
@@ -378,6 +466,10 @@ class H(BaseHTTPRequestHandler):
             m = next((x for x in mb["messages"] if x["id"] == mid), None)
             if not m or m.get("deleted"):
                 self._err(404, "notFound", "Requested entity was not found.")
+                return True
+            if q.get("format") == "minimal":
+                # sizeEstimate is what a real mailbox reports for each message
+                self._send(200, {"id": m["id"], "labelIds": m["labelIds"], "sizeEstimate": len(base64.urlsafe_b64decode(m["raw"] + "=" * (-len(m["raw"]) % 4)))})
                 return True
             self._send(200, {"id": m["id"], "labelIds": m["labelIds"], "raw": m["raw"]})
             return True

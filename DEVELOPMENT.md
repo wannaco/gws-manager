@@ -494,9 +494,30 @@ const styles = await page.$eval('.drawer-side', el => {
 
 ### Branches
 
-- `main` — the released branch. CI builds `ghcr.io/wannaco/gws-manager:latest` from it.
-- Work on a `feature/*` branch: CI does not currently build those, so nothing is
-  published until a change lands on `main`.
+Three levels. Code moves up only when it has been checked at the level below.
+
+```
+feature/*  ──PR──▶  dev  ──PR──▶  main
+ (work)          (untested:     (released: CI publishes
+                  test site)     ghcr.io/wannaco/gws-manager:latest)
+```
+
+- `main` — the released branch. CI builds and publishes
+  `ghcr.io/wannaco/gws-manager:latest` from it, and that is the image other people run.
+  Only changes that have been verified on a real domain are merged here, by pull request
+  from `dev`. Nobody pushes to `main` directly.
+- `dev` — the integration branch for **untested** changes. The Dokploy test deployment
+  builds from it (`docker-compose.dokploy-dev.yml`), so every merge to `dev` shows up on
+  the test site. CI does not publish anything from `dev`.
+- `feature/*` — one branch per piece of work, started from `dev`. Open a pull request into
+  `dev` (not `main`). Run the tests in `scripts/test/` first.
+
+To release: verify on the test site against a real Workspace domain, then open a pull
+request `dev` → `main`.
+
+The Dokploy test compose uses branch `dev` and compose file `./docker-compose.dokploy-dev.yml`.
+The production compose uses branch `main` and `./docker-compose.traefik.yml`. Do not point a
+deployment at a feature branch.
 
 ### Commit Message Convention
 

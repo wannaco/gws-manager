@@ -135,7 +135,18 @@ def run():
     check("run starts and returns at once", st == 200 and r["case"]["steps"]["archive_mail"]["status"] == "running", (st, r))
     st, r = o.step(kid, "archive_mail", False)
     check("second case on the same archive account also starts", st == 200)
-    vj = wait_step(jid)
+    seen = set()
+    vj = None
+    t0 = time.time()
+    while time.time() - t0 < 420:
+        vj = view(jid)
+        c = vj["archive"]["copied"]
+        if 0 < c < 1234:
+            seen.add(c)
+        if vj["steps"]["archive_mail"]["status"] in ("done", "failed"):
+            break
+        time.sleep(2)
+    check("progress is visible while it runs (counters update mid-copy, not only at the end)", len(seen) >= 3, sorted(seen)[:10])
     check("Jane's archive finished done", bool(vj) and vj["steps"]["archive_mail"]["status"] == "done", vj and vj["steps"]["archive_mail"])
     saw_pause = False
     vk = None
@@ -191,6 +202,7 @@ def run():
     check("the webhook was told when each archive started and when it finished", hooks.count("Offboarding: Mail Archive Started") == 2 and hooks.count("Offboarding: Mail Archived") == 2, (hooks.count("Started"), hooks.count("Mail Archived")))
 
     print("\n[suspend gate] archive done -> suspend no longer blocked by it")
+    o.post("/gws/offboarding/step", {"id": jid, "step": "move_address", "skip": True})
     st, r = o.step(jid, "suspend", False)
     check("suspend still waits for the transfer, not the archive", st == 409 and "Transfer" in r["message"], (st, r))
 

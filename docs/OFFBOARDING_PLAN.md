@@ -462,6 +462,23 @@ Scenarios, each automated:
 
 Write the answers into this file, as was done for the Drive exposure plan.
 
+**Answered on a real Workspace domain (test deployment, 2026-12-01):**
+
+- **VERIFY-O5:** after `users.delete`, Google refused the address as an alias on
+  the successor; a real case sat in the old daily retry. That is why the address
+  is now moved *before* deletion ("Move the address", above). Superseded.
+- **Move the address** (rename → remove the old address from the renamed account →
+  add it to the successor) completed on a real account.
+- **Recovery** of that stuck case completed: `users/{id}/undelete`, re-suspend,
+  rename of the restored **suspended** account, alias moved to the successor, then
+  deleted again. So a suspended account can be renamed and can give up its old
+  address.
+- Not measured: how long Google took to attach the old address to the renamed
+  account, or to accept it on the successor (the step waits and retries; no
+  timing was recorded).
+
+VERIFY-O1 to O4, O6 and O7 are still open.
+
 ---
 
 ## As built: Phase 1

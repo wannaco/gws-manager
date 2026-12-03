@@ -382,7 +382,8 @@ const onLines = a => (a || []).join('\n');
 // calendars (read-only lists from Google). If a list can't be loaded (for example a scope
 // is missing) the editor says why and still accepts a typed id.
 async function onLoadPickers() {
-  const P = { groups: [], drives: [], calendars: [], err: {} };
+  const P = { groups: [], drives: [], calendars: [], domains: [], err: {} };
+  try { P.domains = (await api('GET', '/gws/onboarding/domains')).domains || []; } catch (e) { P.err.domains = e.message; }
   try {
     let tok = '';
     do {
@@ -448,7 +449,8 @@ async function onEditTemplate(id) {
   onDialog('<h3 class="font-bold text-lg">' + (id ? 'Edit' : 'New') + ' template</h3><div class="on-grid mt-3">' +
     '<div class="on-grid two"><div><label class="gws-label">Name</label><input id="on-t-name" class="input input-bordered input-sm w-full" value="' + onAttr(t.name) + '"></div>' +
     '<div><label class="gws-label">Org unit path</label><input id="on-t-ou" class="input input-bordered input-sm w-full" value="' + onAttr(t.orgUnitPath) + '" placeholder="/Sales"></div></div>' +
-    '<div class="on-grid two"><div><label class="gws-label">Domain for the address</label><input id="on-t-domain" class="input input-bordered input-sm w-full" value="' + onAttr(t.domain) + '"></div>' +
+    '<div class="on-grid two"><div><label class="gws-label">Domain for the address</label><input id="on-t-domain" list="on-dl-domains" class="input input-bordered input-sm w-full" autocomplete="off" value="' + onAttr(t.domain) + '" placeholder="Pick a domain or type one">' +
+      '<datalist id="on-dl-domains">' + opts(P.domains, d => '<option value="' + onAttr(d) + '"></option>') + '</datalist>' + onPickNote(P, 'domains', 'domains') + '</div>' +
     '<div><label class="gws-label">Address pattern</label><input id="on-t-pat" class="input input-bordered input-sm w-full" value="' + onAttr(t.addressPattern) + '"><div class="text-xs opacity-60">{first} {last} {f} {l}</div></div></div>' +
     '<div><label class="gws-label">Extra aliases (patterns, one per line, e.g. {first})</label><textarea id="on-t-alias" class="textarea textarea-bordered textarea-sm w-full h-12">' + esc(onLines(t.aliases)) + '</textarea></div>' +
     // groups
@@ -490,7 +492,7 @@ async function onSaveTemplate(id) {
     welcome: { deliverTo: onEl('on-t-deliver').value, subject: onEl('on-t-subj').value.trim(), body: onEl('on-t-body').value, notifyManager: onEl('on-t-notify').checked },
   };
   if (id) body.id = id;
-  try { await api('POST', id ? '/gws/onboarding/templates/update' : '/gws/onboarding/templates', body); onCloseDialog(); notify('Template saved.', 'success'); onLoadTemplates(); }
+  try { await api('POST', id ? '/gws/onboarding/templates/update' : '/gws/onboarding/templates', body); onCloseDialog(); notify(id ? 'Template saved. Hires already waiting keep their old copy: open a hire and press "Refresh from template" to update it.' : 'Template saved.', 'success'); onLoadTemplates(); }
   catch (e) { const er = onEl('on-t-err'); er.textContent = e.message; er.classList.remove('hidden'); }
 }
 

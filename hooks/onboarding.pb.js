@@ -116,6 +116,18 @@ routerAdd("POST", "/gws/onboarding/templates/delete", (e) => {
 
 // ── Pickers for the template editor (read-only) ──────────────────────────────
 
+// Domains a new address can be created in: the ones GWS Manager already knows as internal.
+routerAdd("GET", "/gws/onboarding/domains", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var d = require(__hooks + "/../lib/drive.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try { e.json(200, { domains: d.internalDomainList(t) }); }
+    catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
+});
+
 routerAdd("GET", "/gws/onboarding/drives", (e) => {
     var h = require(__hooks + "/../lib/helpers.js");
     var o = require(__hooks + "/../lib/onboarding.js");

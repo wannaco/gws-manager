@@ -128,6 +128,22 @@ routerAdd("GET", "/gws/onboarding/domains", (e) => {
     catch (err) { e.json(500, { error: "internal_error", message: String((err && err.message) || err) }); }
 });
 
+routerAdd("GET", "/gws/onboarding/orgunits", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var o = require(__hooks + "/../lib/onboarding.js");
+    var off = require(__hooks + "/../lib/offboarding.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    var sa = h.decryptSAKey(t); if (!sa) { e.json(400, { error: "no_service_account" }); return; }
+    try { e.json(200, { orgUnits: o.listOrgUnits(new off.Ctx(sa, t.get("adminEmail") || "")) }); }
+    catch (err) {
+        if (err && err.isScopeError) { e.json(400, { error: "scope_not_authorised", message: err.message, needsScope: err.needsScope }); return; }
+        e.json(500, { error: "internal_error", message: String((err && err.message) || err) });
+    }
+});
+
 routerAdd("GET", "/gws/onboarding/drives", (e) => {
     var h = require(__hooks + "/../lib/helpers.js");
     var o = require(__hooks + "/../lib/onboarding.js");

@@ -135,7 +135,7 @@ class H(BaseHTTPRequestHandler):
 
     # -- Directory, Data Transfer, Gmail settings (offboarding) --------------
     NEEDS = [  # (path fragment, required scope substring)
-        ("/upload/gmail/", "gmail.insert"), ("/messages/send", "gmail.send"), ("/calendar/", "auth/calendar"),
+        ("/orgunits", "admin.directory.orgunit"), ("/upload/gmail/", "gmail.insert"), ("/messages/send", "gmail.send"), ("/calendar/", "auth/calendar"),
         ("/labels", "gmail."), ("/messages", "gmail."),
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
@@ -162,6 +162,9 @@ class H(BaseHTTPRequestHandler):
         d = cfg.setdefault("dir", {})
         users, groups = d.setdefault("users", {}), d.setdefault("groups", {})
         segs = path.split("/")
+        # ---- Org units (onboarding picker)
+        if segs[-1] == "orgunits" and method == "GET":
+            return self._send(200, {"organizationUnits": [{"orgUnitPath": x, "name": x.strip("/")} for x in d.get("orgunits", ["/Sales", "/Support"])]})
         # ---- Data Transfer
         if "/datatransfer/v1/" in path:
             if segs[-1] == "applications":

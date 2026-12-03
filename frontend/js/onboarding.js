@@ -382,7 +382,7 @@ const onLines = a => (a || []).join('\n');
 // calendars (read-only lists from Google). If a list can't be loaded (for example a scope
 // is missing) the editor says why and still accepts a typed id.
 async function onLoadPickers() {
-  const P = { groups: [], drives: [], calendars: [], domains: [], err: {} };
+  const P = { groups: [], drives: [], calendars: [], domains: [], orgUnits: [], err: {} };
   try { P.domains = (await api('GET', '/gws/onboarding/domains')).domains || []; } catch (e) { P.err.domains = e.message; }
   try {
     let tok = '';
@@ -391,6 +391,7 @@ async function onLoadPickers() {
       P.groups = P.groups.concat(r.groups || []); tok = r.nextPageToken || '';
     } while (tok && P.groups.length < 2000);
   } catch (e) { P.err.groups = e.message; }
+  try { P.orgUnits = (await api('GET', '/gws/onboarding/orgunits')).orgUnits || []; } catch (e) { P.err.orgUnits = e.message; }
   try { P.drives = (await api('GET', '/gws/onboarding/drives')).drives; } catch (e) { P.err.drives = e.message; }
   try { P.calendars = (await api('GET', '/gws/onboarding/calendars')).calendars; } catch (e) { P.err.calendars = e.message; }
   return P;
@@ -448,7 +449,8 @@ async function onEditTemplate(id) {
   const opts = (list, f) => list.map(f).join('');
   onDialog('<h3 class="font-bold text-lg">' + (id ? 'Edit' : 'New') + ' template</h3><div class="on-grid mt-3">' +
     '<div class="on-grid two"><div><label class="gws-label">Name</label><input id="on-t-name" class="input input-bordered input-sm w-full" value="' + onAttr(t.name) + '"></div>' +
-    '<div><label class="gws-label">Org unit path</label><input id="on-t-ou" class="input input-bordered input-sm w-full" value="' + onAttr(t.orgUnitPath) + '" placeholder="/Sales"></div></div>' +
+    '<div><label class="gws-label">Org unit path</label><input id="on-t-ou" list="on-dl-ous" class="input input-bordered input-sm w-full" autocomplete="off" value="' + onAttr(t.orgUnitPath) + '" placeholder="/Sales">' +
+      '<datalist id="on-dl-ous">' + opts(P.orgUnits, o => '<option value="' + onAttr(o.path) + '"></option>') + '</datalist>' + onPickNote(P, 'orgUnits', 'org units') + '</div></div>' +
     '<div class="on-grid two"><div><label class="gws-label">Domain for the address</label><input id="on-t-domain" list="on-dl-domains" class="input input-bordered input-sm w-full" autocomplete="off" value="' + onAttr(t.domain) + '" placeholder="Pick a domain or type one">' +
       '<datalist id="on-dl-domains">' + opts(P.domains, d => '<option value="' + onAttr(d) + '"></option>') + '</datalist>' + onPickNote(P, 'domains', 'domains') + '</div>' +
     '<div><label class="gws-label">Address pattern</label><input id="on-t-pat" class="input input-bordered input-sm w-full" value="' + onAttr(t.addressPattern) + '"><div class="text-xs opacity-60">{first} {last} {f} {l}</div></div></div>' +

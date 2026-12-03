@@ -125,7 +125,7 @@ def run():
               ("POST", "/gws/onboarding/templates/delete", {"id": "x"}), ("POST", "/gws/onboarding/resolve-address", {}), ("GET", "/gws/onboarding/cases", None),
               ("POST", "/gws/onboarding/cases", {}), ("GET", "/gws/onboarding/case?id=x", None), ("POST", "/gws/onboarding/case/update", {"id": "x"}),
               ("POST", "/gws/onboarding/refresh-from-template", {"id": "x"}), ("POST", "/gws/onboarding/step", {"id": "x"}), ("POST", "/gws/onboarding/cancel", {"id": "x"}),
-              ("GET", "/gws/onboarding/log?id=x", None), ("GET", "/gws/onboarding/settings", None), ("POST", "/gws/onboarding/settings", {}), ("GET", "/gws/onboarding/drives", None), ("GET", "/gws/onboarding/calendars", None),
+              ("GET", "/gws/onboarding/log?id=x", None), ("GET", "/gws/onboarding/settings", None), ("POST", "/gws/onboarding/settings", {}), ("GET", "/gws/onboarding/drives", None), ("GET", "/gws/onboarding/orgunits", None), ("GET", "/gws/onboarding/domains", None), ("GET", "/gws/onboarding/calendars", None),
               ("POST", "/gws/onboarding/import", {"rows": []}), ("GET", "/gws/onboarding/api-tokens", None), ("POST", "/gws/onboarding/api-tokens", {}),
               ("POST", "/gws/onboarding/api-tokens/revoke", {"id": "x"})]
     for m, p, b in routes:
@@ -153,6 +153,13 @@ def run():
     st, r = api("GET", "/gws/onboarding/calendars")
     check("the admin's shared calendars listed with names", st == 200 and sorted(c["id"] for c in r["calendars"]) == ["cal-missing@group.calendar.google.com", "cal-sales@group.calendar.google.com"] and
           all(c["name"] for c in r["calendars"]), (st, r))
+    st, r = api("GET", "/gws/onboarding/orgunits")
+    check("org units listed, with the top level first", st == 200 and [o["path"] for o in r["orgUnits"]] == ["/", "/Sales", "/Support"], (st, r))
+    st, r = api("GET", "/gws/onboarding/domains")
+    check("known domains listed", st == 200 and isinstance(r["domains"], list) and len(r["domains"]) >= 1, (st, r))
+    top(dwd_missing=["https://www.googleapis.com/auth/admin.directory.orgunit.readonly"])
+    st, r = api("GET", "/gws/onboarding/orgunits")
+    check("a missing org unit scope is named", st == 400 and r["needsScope"].endswith("admin.directory.orgunit.readonly"), (st, r))
     top(dwd_missing=["https://www.googleapis.com/auth/drive.readonly"])
     st, r = api("GET", "/gws/onboarding/drives")
     check("a missing scope names it, so the editor can say why the list is empty", st == 400 and r["needsScope"] == "https://www.googleapis.com/auth/drive.readonly", (st, r))

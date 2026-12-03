@@ -60,6 +60,7 @@ scope.
 | `gmail.labels` | **Offboarding mail archive** — creates the `Offboarded/<person> (month)` labels in the archive account |
 | `admin.directory.group` | **Offboarding, optional** — only needed when "Move the address" gives a leaver's address to a *group* instead of a person |
 | `gmail.send` | **Onboarding welcome message** — used only to send onboarding welcome messages from the sender mailbox you choose in the Onboarding settings (for example `it@`). It sends from that one mailbox and reads nothing |
+| `admin.directory.orgunit.readonly` | **Onboarding, optional** — lists your org units so the template editor can offer them in a list. Without it you can still type the path. |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -167,7 +168,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the eighteen scopes
+### 6. Authorise the nineteen scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -199,7 +200,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all eighteen, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all nineteen, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -220,7 +221,8 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/gmail.insert,
    https://www.googleapis.com/auth/gmail.labels,
    https://www.googleapis.com/auth/admin.directory.group,
-   https://www.googleapis.com/auth/gmail.send
+   https://www.googleapis.com/auth/gmail.send,
+   https://www.googleapis.com/auth/admin.directory.orgunit.readonly
    ```
 
 7. **Authorize**.

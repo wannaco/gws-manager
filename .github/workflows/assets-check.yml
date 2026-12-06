@@ -1,0 +1,26 @@
+name: assets-check
+
+# frontend/styles/tailwind.css (generated from the classes used in frontend/) and
+# frontend/vendor/ (copied from the pinned packages) are committed. Fail a pull
+# request where they don't match what `npm run build:assets` produces.
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+jobs:
+  assets-up-to-date:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build:assets
+      - name: Committed assets match the build
+        run: |
+          if ! git diff --exit-code -- frontend/styles/tailwind.css frontend/vendor/; then
+            echo "::error::frontend assets are out of date. Run 'npm run build:assets' and commit the result."
+            exit 1
+          fi

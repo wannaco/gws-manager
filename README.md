@@ -173,9 +173,9 @@ by the bundled `caddy/Caddyfile`, which your proxy replaces:
 
 Remove or mask the `Server` header if your proxy sends one.
 
-A `Content-Security-Policy` is deliberately **not** included: the frontend loads
-Tailwind, htmx, GrapesJS and Font Awesome from CDNs and uses inline handlers, so a
-CSP has to allow those origins and `unsafe-inline`. Publishing one untested would
+A `Content-Security-Policy` is deliberately **not** included: the frontend serves
+all of its scripts, styles and fonts itself, but uses inline handlers, so a CSP
+has to allow `unsafe-inline`. Publishing one untested would
 break the UI, and a loose one is worse than none because it reads as coverage that
 isn't there. If you want a CSP, tune it against your own deployment and tighten
 from there.
@@ -303,7 +303,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 
 ## Features
 
-- **Email signatures** — drag-and-drop GrapesJS editor, templates with placeholders (`{{name}}`, `{{email}}`, `{{title}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{photoUrl}}`, …), bulk apply to selected users
+- **Email signatures** — rich-text editor (SunEditor), templates with placeholders (`{{name}}`, `{{email}}`, `{{title}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{photoUrl}}`, …), bulk apply to selected users
 - **Delegation** — add/remove Gmail delegates per user
 - **Forwarding** — forwarding addresses + auto-forwarding rules
 - **Filters** — create/delete Gmail filters
@@ -467,7 +467,7 @@ silently produce wrong behaviour rather than errors — is in
 ## Tech Stack
 
 - **PocketBase** — Backend/database/auth
-- **GrapesJS** — Drag & drop signature editor
+- **SunEditor** — Signature editor
 - **DaisyUI + Tailwind** — UI components
 - **HTMX** — Dynamic component loading
 - **Go** — RS256 JWT signer sidecar

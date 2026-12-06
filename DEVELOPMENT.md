@@ -9,8 +9,8 @@
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| Frontend | Single `frontend/index.html` (~815 lines) | Monolithic. No build step. GrapeJS + CodeMirror via CDN. |
-| CSS Framework | DaisyUI 4.12.10 + Tailwind via CDN | **No build step = no responsive variants** (`lg:`, `sm:` don't work from CDN) |
+| Frontend | `frontend/index.html` + htmx components in `frontend/components/` | No build step to run the app. htmx and SunEditor via CDN. |
+| CSS Framework | DaisyUI 4.12.10 + Tailwind 3.4.17, served from `frontend/` | Compiled by `npm run build:css`; the output is committed. See gotcha 1. |
 | Backend | PocketBase (single binary, `./pocketbase`) | Serves API + static files + hooks |
 | Database | SQLite (WAL mode) at `data/data.db` | Also has `auxiliary.db` for sidecar |
 | Hooks | `hooks/main.pb.js` | Loaded by PB `--hooksDir` |
@@ -113,11 +113,26 @@ kill $(pgrep -f 'pocketbase serve')
 
 ## Critical Gotchas
 
-### 1. DaisyUI CDN ≠ DaisyUI Build
+### 1. Tailwind is compiled: rebuild after changing classes
 
-**Problem:** `lg:hidden`, `lg:drawer-open`, `sm:inline` and other Tailwind responsive prefixes **do not work** with the CDN build.
+Tailwind is no longer loaded from `cdn.tailwindcss.com`. `npm run build:css`
+(`scripts/css/build.js`) scans `frontend/**/*.{html,js}` and writes only the classes it
+finds to `frontend/styles/tailwind.css`. Both that file and the vendored
+`frontend/vendor/daisyui-4.12.10.css` are committed, so Docker, `scripts/start.sh` and
+`install.sh` serve them without Node.
 
-**Solution:** Toggle DaisyUI classes with JavaScript based on `window.innerWidth`:
+- **Added a Tailwind class that wasn't used anywhere before?** Run `npm install` once, then
+  `npm run build:css`, and commit the regenerated `tailwind.css`. Otherwise the class
+  silently does nothing. CI fails a pull request whose `tailwind.css` is out of date.
+- **Write class names in full.** The build reads source text, so `'text-' + color` is never
+  found. Use the full string (`'text-error'`) or a lookup table of full strings.
+- **Stylesheet order matters.** daisyUI loads before `styles/index.css` and Tailwind after
+  it, the order the CDN script used. Don't move them: at equal specificity, Tailwind
+  utilities win over `index.css`, and the UI depends on that.
+- **Tailwind responsive variants work** (`sm:inline`, `lg:hidden`) once the CSS is rebuilt.
+- **daisyUI responsive variants don't** (`lg:drawer-open`, `md:modal-middle`): daisyUI is its
+  prebuilt `full.css`, not a Tailwind plugin, and that file has no responsive variants.
+  Toggle those with JavaScript:
 
 ```javascript
 // In DOMContentLoaded:
@@ -126,8 +141,6 @@ const syncDrawer = () => drawer?.classList.toggle('drawer-open', window.innerWid
 syncDrawer();
 window.addEventListener('resize', syncDrawer);
 ```
-
-For hiding/showing elements, use JS or media queries in a `<style>` block — not `lg:`/`sm:` classes.
 
 ### 2. Mobile Drawer — Label[for] Alone Fails on Some Mobile Browsers
 

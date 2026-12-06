@@ -174,7 +174,7 @@ by the bundled `caddy/Caddyfile`, which your proxy replaces:
 Remove or mask the `Server` header if your proxy sends one.
 
 A `Content-Security-Policy` is deliberately **not** included: the frontend loads
-Tailwind, htmx, GrapesJS and Font Awesome from CDNs and uses inline handlers, so a
+htmx, SunEditor and the Inter font from CDNs and uses inline handlers, so a
 CSP has to allow those origins and `unsafe-inline`. Publishing one untested would
 break the UI, and a loose one is worse than none because it reads as coverage that
 isn't there. If you want a CSP, tune it against your own deployment and tighten

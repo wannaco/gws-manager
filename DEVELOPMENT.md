@@ -9,8 +9,8 @@
 
 | Layer | Tech | Notes |
 |-------|------|-------|
-| Frontend | `frontend/index.html` + htmx components in `frontend/components/` | No build step to run the app. htmx and SunEditor via CDN. |
-| CSS Framework | DaisyUI 4.12.10 + Tailwind 3.4.17, served from `frontend/` | Compiled by `npm run build:css`; the output is committed. See gotcha 1. |
+| Frontend | `frontend/index.html` + htmx components in `frontend/components/` | No build step to run the app. htmx, SunEditor and Inter are vendored in `frontend/vendor/`. |
+| CSS Framework | DaisyUI 4.12.10 + Tailwind 3.4.17, served from `frontend/` | Compiled by `npm run build:assets`; the output is committed. See gotcha 1. |
 | Backend | PocketBase (single binary, `./pocketbase`) | Serves API + static files + hooks |
 | Database | SQLite (WAL mode) at `data/data.db` | Also has `auxiliary.db` for sidecar |
 | Hooks | `hooks/main.pb.js` | Loaded by PB `--hooksDir` |
@@ -113,17 +113,20 @@ kill $(pgrep -f 'pocketbase serve')
 
 ## Critical Gotchas
 
-### 1. Tailwind is compiled: rebuild after changing classes
+### 1. Front-end assets are built: rebuild after changing classes or versions
 
-Tailwind is no longer loaded from `cdn.tailwindcss.com`. `npm run build:css`
-(`scripts/css/build.js`) scans `frontend/**/*.{html,js}` and writes only the classes it
-finds to `frontend/styles/tailwind.css`. Both that file and the vendored
-`frontend/vendor/daisyui-4.12.10.css` are committed, so Docker, `scripts/start.sh` and
-`install.sh` serve them without Node.
+Nothing in the UI loads from a CDN. `npm run build:assets` (`scripts/assets/build.js`)
+compiles Tailwind and copies the pinned daisyUI, htmx, SunEditor and Inter files from
+`node_modules/` into `frontend/vendor/`. Tailwind scans `frontend/**/*.{html,js}` and writes
+only the classes it finds to `frontend/styles/tailwind.css`. That file and `frontend/vendor/`
+are committed, so Docker, `scripts/start.sh` and `install.sh` serve them without Node.
 
+- **Upgrading a library?** Change its exact pin in `package.json`, run `npm install` and
+  `npm run build:assets`, update the versioned path in `frontend/index.html`, and recheck
+  the UI (and `THIRD_PARTY_NOTICES.md`).
 - **Added a Tailwind class that wasn't used anywhere before?** Run `npm install` once, then
-  `npm run build:css`, and commit the regenerated `tailwind.css`. Otherwise the class
-  silently does nothing. CI fails a pull request whose `tailwind.css` is out of date.
+  `npm run build:assets`, and commit the regenerated `tailwind.css`. Otherwise the class
+  silently does nothing. CI fails a pull request whose built assets are out of date.
 - **Write class names in full.** The build reads source text, so `'text-' + color` is never
   found. Use the full string (`'text-error'`) or a lookup table of full strings.
 - **Stylesheet order matters.** daisyUI loads before `styles/index.css` and Tailwind after
@@ -656,7 +659,7 @@ gws-manager/
 
 ### Template Placeholders
 
-Used in signature templates (GrapeJS):
+Used in signature templates:
 
 ```
 {{name}} {{email}} {{title}} {{department}} {{phone}} {{photoUrl}}

@@ -104,7 +104,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "invalid_grant"})
             return self._send(200, {"access_token": sub + "|" + claim.get("scope", ""), "expires_in": 3600})
 
-        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/", "/calendar/v3/")):
+        if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/", "/calendar/v3/", "/groups/v1/")):
             return self._admin(method, path, q, body)
 
         if not path.startswith("/drive/v3/"):
@@ -140,6 +140,7 @@ class H(BaseHTTPRequestHandler):
         ("/tokens", "admin.directory.user.security"), ("/asps", "admin.directory.user.security"),
         ("/verificationCodes", "admin.directory.user.security"), ("/signOut", "admin.directory.user.security"),
         ("/datatransfer/", "admin.datatransfer"), ("/members", "admin.directory.group"),
+        ("/groups/v1/groups/", "apps.groups.settings"),  # Groups Settings API -- must beat the generic /groups match below
         ("/groups", "admin.directory.group"), ("/settings/delegates", "gmail.settings.sharing"),
         ("/settings/forwardingAddresses", "gmail.settings.sharing"), ("/settings/autoForwarding", "gmail.settings.sharing"),
         ("/settings/vacation", "gmail.settings.basic"), ("/settings/sendAs", "gmail.settings"), ("/profile", "gmail."),
@@ -154,6 +155,11 @@ class H(BaseHTTPRequestHandler):
         except Exception:
             data = None
         STATE["log"].append({"m": method, "path": path, "q": q, "sub": sub, "scope": scope, "body": data})
+        # artificial per-call delay for Groups exposure kill/resume tests (Drive's
+        # equivalent, page_delay, only applies to /drive/v3/ routes)
+        gd = cfg.get("group_delay", 0)
+        if gd and (path.startswith("/groups/v1/groups/") or ("/admin/directory/v1/groups" in path)):
+            time.sleep(gd)
         for frag, need in self.NEEDS:
             if frag in path:
                 if need not in scope:
@@ -186,7 +192,8 @@ class H(BaseHTTPRequestHandler):
                 return self._err(404, "notFound", "Not Found")
             cal = d.setdefault("calendars", {}).setdefault(sub, [])
             if segs[-1] == "calendarList" and method == "GET":
-                return self._send(200, {"items": [{"id": c, "summary": c.split("@")[0]} for c in cal]})
+                names = d.get("calendar_names", {})
+                return self._send(200, {"items": [{"id": c, "summary": names.get(c, c.split("@")[0])} for c in cal]})
             if segs[-1] == "calendarList" and method == "POST":
                 cid = (data or {}).get("id", "")
                 if cid in d.get("calendars_missing", []):
@@ -263,15 +270,38 @@ class H(BaseHTTPRequestHandler):
                     g["delegates"].append(data["delegateEmail"])
                     return self._send(200, data)
                 return self._send(200, {"delegates": [{"delegateEmail": x} for x in g["delegates"]]})
+        # ---- Groups Settings API (Groups exposure): GET /groups/v1/groups/{groupEmail}?alt=json
+        # Boolean-like fields come back as the STRING "true"/"false", per the real API (VERIFY-1).
+        _GROUPS_SETTINGS_DEFAULTS = {
+            "whoCanJoin": "INVITED_ONLY", "whoCanViewGroup": "ALL_MEMBERS_CAN_VIEW",
+            "whoCanDiscoverGroup": "ALL_IN_DOMAIN_CAN_DISCOVER", "whoCanPostMessage": "ALL_MEMBERS_CAN_POST",
+            "allowExternalMembers": "false", "includeInGlobalAddressList": "true", "isArchived": "false",
+        }
+        if path.startswith("/groups/v1/groups/") and method == "GET":
+            gid = urllib.parse.unquote(path[len("/groups/v1/groups/"):])
+            grp = groups.get(gid) or next((x for x in groups.values() if x["email"] == gid), None)
+            if not grp or grp.get("deleted"):
+                return self._err(404, "notFound", "group")
+            # one-shot 429 on a chosen group's settings fetch, to exercise withRetry
+            key = "rl:gsettings:" + grp["email"]
+            if cfg.get("rate_limit_group_settings") == grp["email"] and not STATE["counters"].get(key):
+                STATE["counters"][key] = 1
+                return self._err(429, "rateLimitExceeded", "Rate Limit Exceeded", {"Retry-After": "1"})
+            out = dict(_GROUPS_SETTINGS_DEFAULTS)
+            out.update(grp.get("settings", {}))
+            out["email"] = grp["email"]
+            return self._send(200, out)
         # ---- Directory: groups
         if "/groups" in path:
             if segs[-1] == "groups" and method == "GET":
                 key = q.get("userKey", "")
-                mine = [x for x in groups.values() if any(m["email"] == key for m in x["members"])]
-                return self._send(200, {"groups": [{"id": x["id"], "email": x["email"], "name": x["name"]} for x in mine]})
+                # no userKey: the whole domain's groups (customer=my_customer), like the real API
+                mine = [x for x in groups.values() if not key or any(m["email"] == key for m in x["members"])]
+                items = [{"id": x["id"], "email": x["email"], "name": x["name"]} for x in mine]
+                return self._send(200, self._dirPage(items, q, "groups"))
             gid = urllib.parse.unquote(segs[segs.index("groups") + 1])
             grp = groups.get(gid) or next((x for x in groups.values() if x["email"] == gid), None)   # id or email, like the real API
-            if not grp:
+            if not grp or grp.get("deleted"):
                 return self._err(404, "notFound", "group")
             rest = segs[segs.index("groups") + 2:]
             if not rest and method == "GET":
@@ -281,7 +311,7 @@ class H(BaseHTTPRequestHandler):
                     ms = grp["members"]
                     if q.get("roles"):
                         ms = [m for m in ms if m["role"] in q["roles"].split(",")]
-                    return self._send(200, {"members": ms})
+                    return self._send(200, self._dirPage(ms, q, "members"))
                 if len(rest) == 1 and method == "POST":
                     if any(m["email"] == data["email"] for m in grp["members"]):
                         return self._err(409, "duplicate", "already a member")
@@ -312,6 +342,17 @@ class H(BaseHTTPRequestHandler):
                     return self._err(409, "duplicate", "Entity already exists.")
                 grp.setdefault("aliases", []).append(data["alias"])
                 return self._send(200, data)
+        # ---- Directory: list users (Users sync), like users.list with customer=my_customer
+        if path.endswith("/directory/v1/users") and method == "GET":
+            out = []
+            for em, u in sorted(users.items()):
+                if u.get("deleted"):
+                    continue
+                nm = u.get("name") or {}
+                out.append({"id": u.get("id"), "primaryEmail": em, "name": nm, "isAdmin": u.get("isAdmin", False),
+                            "suspended": u.get("suspended", False), "isMailboxSetup": True, "orgUnitPath": u.get("orgUnitPath", "/"),
+                            "organizations": u.get("organizations", []), "phones": u.get("phones", [])})
+            return self._send(200, {"users": out})
         # ---- Directory: create a user (409 when the address is taken, like the real API)
         if path.endswith("/directory/v1/users") and method == "POST":
             email = (data or {}).get("primaryEmail", "").lower()
@@ -553,6 +594,16 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"storageQuota": {"limit": "1000000000000", "usage": "0", "usageInDrive": "0", "usageInDriveTrash": "0"}})
         return self._send(200, {"storageQuota": st})
 
+    # -- Directory API pagination (maxResults/pageToken, not Drive's pageSize) --
+    def _dirPage(self, items, q, key):
+        size = min(int(q.get("maxResults", 200)), int(STATE["config"].get("max_page", 1000)))
+        off = int(q.get("pageToken") or 0)
+        chunk = items[off:off + size]
+        out = {key: chunk}
+        if off + size < len(items):
+            out["nextPageToken"] = str(off + size)
+        return out
+
     # -- Drive -------------------------------------------------------------
     def _page(self, items, q, key):
         size = min(int(q.get("pageSize", 100)), int(STATE["config"].get("max_page", 1000)))
@@ -584,7 +635,7 @@ class H(BaseHTTPRequestHandler):
                 return self._err(403, "forbidden", "not a member")
             items = [{"id": f["id"], "name": f["name"], "mimeType": f.get("mimeType", "text/plain"),
                       "webViewLink": "https://drive.google.com/file/d/%s/view" % f["id"],
-                      "modifiedTime": "2026-01-01T00:00:00.000Z",
+                      "modifiedTime": f.get("modifiedTime", "2026-01-01T00:00:00.000Z"),
                       "permissionIds": f["permissionIds"]} for f in d["files"]]
             return self._send(200, self._page(items, q, "files"))
         u = cfg.get("users", {}).get(sub)
@@ -603,7 +654,7 @@ class H(BaseHTTPRequestHandler):
                 continue
             it = {"id": f["id"], "name": f["name"], "mimeType": f.get("mimeType", "text/plain"),
                   "webViewLink": "https://drive.google.com/file/d/%s/view" % f["id"],
-                  "modifiedTime": "2026-01-01T00:00:00.000Z", "shared": f.get("shared", False)}
+                  "modifiedTime": f.get("modifiedTime", "2026-01-01T00:00:00.000Z"), "shared": f.get("shared", False)}
             if "permissions" in f:
                 it["permissions"] = f["permissions"]
             items.append(it)

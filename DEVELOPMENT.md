@@ -581,11 +581,13 @@ gws-manager/
 ├── hooks/
 │   ├── main.pb.js              # PB hooks — every API route + the cron worker
 │   ├── drive.pb.js             # Drive exposure routes + gws-drive-worker
+│   ├── groups-exposure.pb.js   # Groups exposure routes + gws-groups-worker
 │   ├── offboarding.pb.js       # Offboarding routes + gws-offboarding-worker
 │   └── onboarding.pb.js        # Onboarding routes + gws-onboarding-worker
 ├── lib/
 │   └── helpers.js              # Shared helpers (auth, Google API, encryption)
 │   ├── drive.js                # Drive exposure: classification, scan engine, SQL, CSV
+│   ├── groups-exposure.js      # Groups exposure: classification, scan engine, SQL, CSV
 │   ├── offboarding.js          # Offboarding: cases, inventory, steps
 │   └── onboarding.js           # Onboarding: templates, hires, steps, welcome mail
 ├── sidecar/

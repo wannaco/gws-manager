@@ -46,7 +46,7 @@ fi
 # Check 2: APIs enabled
 echo ""
 echo "Checking APIs..."
-APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com drive.googleapis.com)
+APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com drive.googleapis.com groupssettings.googleapis.com)
 for API in "${APIS[@]}"; do
     if gcloud services list --enabled --project=$PROJECT_ID --filter="name:$API" --format="value(name)" | grep -q "$API"; then
         echo "  ${GREEN}✓ $API${NC}"

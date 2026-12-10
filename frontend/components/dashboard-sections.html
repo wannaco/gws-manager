@@ -338,6 +338,86 @@
     </div>
   </div>
 
+  <!-- ── Groups exposure (admin only) ───────────────────────────────────────── -->
+  <div id="section-groups-exposure" class="hidden fade-in">
+    <div class="gws-page-head">
+      <div>
+        <h2 class="gws-h2">Groups exposure</h2>
+        <p class="gws-sub">Google Groups with risky settings — open join, public content, external members —
+        and groups hidden from the directory that are risky too ("shadow groups"). Reads group settings and
+        membership only; never reads group messages.</p>
+      </div>
+      <div class="dx-scanbar">
+        <button id="gx-scan-btn" class="btn btn-primary btn-sm" onclick="startGroupsScan()">Scan now</button>
+        <button id="gx-cancel-btn" class="btn btn-outline btn-sm hidden" onclick="cancelGroupsScan()">Cancel</button>
+      </div>
+    </div>
+
+    <div id="gx-status" class="dx-status"></div>
+    <progress id="gx-progress" class="progress progress-primary w-full mb-3 hidden" value="0" max="100"></progress>
+    <div id="gx-scope-alert" class="alert alert-error text-sm hidden mb-3"></div>
+    <div id="gx-failed" class="hidden mb-3"></div>
+
+    <div id="gx-cards" class="grid gap-3 mb-5" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
+
+    <div id="gx-empty" class="gws-callout mb-4 hidden">
+      <span>No scan yet. Press <b>Scan now</b>. The scan only reads group settings and membership; it never reads
+      group messages. It runs in the background, so you can leave this page.</span>
+    </div>
+
+    <div id="gx-report" class="hidden">
+      <div class="tabs tabs-boxed mb-3 w-fit max-w-full overflow-x-auto flex-nowrap">
+        <a class="tab tab-active whitespace-nowrap" id="gx-tab-groups" onclick="gxTab('groups')">Groups</a>
+        <a class="tab whitespace-nowrap" id="gx-tab-domains" onclick="gxTab('domains')">Domains</a>
+      </div>
+      <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-2xl mb-4">
+        <table class="table table-sm">
+          <thead id="gx-thead"></thead>
+          <tbody id="gx-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="gws-panel mb-4" id="gx-groups-panel">
+        <div class="dx-filebar mb-3">
+          <h3 class="font-semibold text-sm mr-2">Flagged groups</h3>
+          <span id="gx-filter-chips" class="flex flex-wrap gap-1"></span>
+          <select id="gx-class" class="select select-bordered select-xs" onchange="gxFilter()">
+            <option value="">All classes</option>
+            <option value="shadow">Shadow groups</option>
+            <option value="public_joinable">Anyone can join</option>
+            <option value="public_content">Anyone can view</option>
+            <option value="publicly_discoverable">Publicly discoverable</option>
+            <option value="public_postable">Anyone can post</option>
+            <option value="external_members_present">External members present</option>
+            <option value="external_members_allowed">External members allowed</option>
+          </select>
+          <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input id="gx-hidden" type="checkbox" class="checkbox checkbox-xs" onchange="gxFilter()">Hidden from GAL</label>
+          <label class="inline-flex items-center gap-1 text-xs cursor-pointer"><input id="gx-orphaned" type="checkbox" class="checkbox checkbox-xs" onchange="gxFilter()">No owner</label>
+          <input id="gx-q" type="text" class="input input-bordered input-xs w-44" placeholder="Search group" onkeyup="if(event.key==='Enter')gxFilter()">
+          <button class="btn btn-xs btn-outline" onclick="gxFilter()">Search</button>
+          <button class="btn btn-xs btn-outline ml-auto" onclick="exportGroupsCsv()">Export CSV</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="table table-xs table-zebra">
+            <thead><tr><th>Group</th><th>Flags</th><th>Members</th><th>Owners</th><th>External addresses</th></tr></thead>
+            <tbody id="gx-groups-body"><tr><td colspan="5" class="opacity-50">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="flex items-center gap-2 mt-2 text-xs">
+          <button class="btn btn-xs" id="gx-prev" onclick="gxPage(-1)">‹ Prev</button>
+          <span id="gx-page-info"></span>
+          <button class="btn btn-xs" id="gx-next" onclick="gxPage(1)">Next ›</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="gws-panel">
+      <h3 class="font-semibold text-sm mb-1">Settings</h3>
+      <p class="text-xs opacity-60">Uses the same internal domains as <a class="link" onclick="navTo('drive-exposure')">Drive exposure</a> —
+      edit the list there.</p>
+    </div>
+  </div>
+
   <!-- ── Onboarding (admin only) ────────────────────────────────────────────── -->
   <div id="section-onboarding" class="hidden fade-in">
     <div id="on-main">

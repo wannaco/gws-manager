@@ -173,7 +173,7 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/drive   (Drive exposure: fixing sharing; optional, scans work without it)"
     echo "    https://www.googleapis.com/auth/admin.directory.user.security   (Offboarding: connected apps, app passwords, sign out)"
     echo "    https://www.googleapis.com/auth/admin.datatransfer   (Offboarding: Drive and Calendar transfer)"
-    echo "    https://www.googleapis.com/auth/admin.directory.group.member   (Offboarding: group ownership and membership)"
+    echo "    https://www.googleapis.com/auth/admin.directory.group.member   (Offboarding and Groups exposure fixes: group ownership and membership)"
     echo "    https://www.googleapis.com/auth/gmail.metadata   (Offboarding: mail count in the inventory; optional)"
     echo "    https://www.googleapis.com/auth/gmail.readonly   (Offboarding mail archive: reads the leaver's mailbox)"
     echo "    https://www.googleapis.com/auth/gmail.insert   (Offboarding mail archive: writes into the archive account)"

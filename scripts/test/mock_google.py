@@ -291,6 +291,22 @@ class H(BaseHTTPRequestHandler):
             out.update(grp.get("settings", {}))
             out["email"] = grp["email"]
             return self._send(200, out)
+        # PATCH: Groups exposure Phase 2. Only known fields, string values, like the real API.
+        if path.startswith("/groups/v1/groups/") and method == "PATCH":
+            gid = urllib.parse.unquote(path[len("/groups/v1/groups/"):])
+            grp = groups.get(gid) or next((x for x in groups.values() if x["email"] == gid), None)
+            if not grp or grp.get("deleted"):
+                return self._err(404, "notFound", "group")
+            if cfg.get("settings_patch_fail") == grp["email"]:
+                return self._err(400, "invalid", "Invalid value for field")
+            for k, v in (data or {}).items():
+                if k not in _GROUPS_SETTINGS_DEFAULTS or not isinstance(v, str):
+                    return self._err(400, "invalid", "bad field " + k)
+            grp.setdefault("settings", {}).update(data or {})
+            out = dict(_GROUPS_SETTINGS_DEFAULTS)
+            out.update(grp["settings"])
+            out["email"] = grp["email"]
+            return self._send(200, out)
         # ---- Directory: groups
         if "/groups" in path:
             if segs[-1] == "groups" and method == "GET":
@@ -315,7 +331,7 @@ class H(BaseHTTPRequestHandler):
                 if len(rest) == 1 and method == "POST":
                     if any(m["email"] == data["email"] for m in grp["members"]):
                         return self._err(409, "duplicate", "already a member")
-                    grp["members"].append({"email": data["email"], "role": data.get("role", "MEMBER")})
+                    grp["members"].append({"email": data["email"], "role": data.get("role", "MEMBER"), "type": "USER"})
                     return self._send(200, data)
                 email = urllib.parse.unquote(rest[1])
                 m = next((x for x in grp["members"] if x["email"] == email), None)

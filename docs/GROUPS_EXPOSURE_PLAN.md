@@ -1,7 +1,7 @@
 # Groups Exposure — Scan, Report, Remediate
 
-**Branch:** `feature/groups-exposure` (not created yet — draft plan only)
-**Status:** draft, not built, not reviewed with product owner
+**Branch:** Phase 1 `feature/groups-exposure` (merged to `dev`, PR #11); Phase 2 `feature/groups-remediation`
+**Status:** Phase 1 and Phase 2 built and tested against the Google stand-in; see "As built" sections. Phase 3 not built.
 **Scope:** find Google Groups with risky settings — open join, public content,
 public post, external members, hidden from the Global Address List — report
 them org-wide, and fix the settings (or the membership) per group or in bulk,
@@ -288,8 +288,11 @@ Actions:
 | `assign_owner` | `PATCH .../groups/{email}/members/{email}` `{role: "OWNER"}` if already a member, else `POST` with `role: "OWNER"`, scope `GROUPS_WRITE` — fixes `orphaned` |
 
 For settings actions: re-read current settings first (`GET` before `PUT`),
-apply only the one field changed (`PUT` the whole object — the Groups
-Settings API has no PATCH), store the full `before` object for undo.
+apply only the one field changed, store the full `before` object for undo.
+**Correction (Phase 2):** the Groups Settings API *does* have PATCH
+(`groups.patch`, same `apps.groups.settings` scope, confirmed in Google's
+discovery document). As built, fixes PATCH the single field, so a concurrent
+change to another field is never overwritten — see "As built: Phase 2".
 
 Undo: settings actions `PUT` the stored `before` object back; membership
 actions re-`POST` the removed member (role as stored) or demote an assigned
@@ -510,6 +513,75 @@ against a real Workspace domain yet. In particular:
   test domain.
 
 ---
+
+## As built: Phase 2
+
+**Layout**
+- Migration `backend/1795987740_add_groupRemediations.js`: `groupRemediations`
+  (history + what undo needs) and the bulk-job fields on `groupScans`
+  (`kind`, `exposureIds`, `action`, `options`, `dryRun`, `actor`,
+  `targetsDone`). Phase 1 scan records have `kind = ""`; every scan query
+  filters with `SCAN_ONLY` (`kind != "remediate"`) so a job never shows up
+  as a scan or blocks one.
+- Engine in `lib/groups-exposure.js` (`validateAction`, `Scanner.remediate`,
+  `Scanner.undo`, `applyToRow`, `runRemediation`); routes in
+  `hooks/groups-exposure.pb.js`; the `gws-groups-worker` runs both scans and
+  jobs. UI in `frontend/js/groups-exposure.js`: a **Fix** button per group
+  (only the fixes that apply to it), checkboxes + action bar for bulk, a
+  **History** tab with Undo per change and per batch.
+- Tests: `scripts/test/test_groups_remediation.py` (scenarios `main`,
+  `owner`, `bulk`, `dwd`, plus route/REST access), reusing the Phase 1
+  harness. `mock_google.py` gained `PATCH /groups/v1/groups/{email}` (string
+  values only, known fields only, `settings_patch_fail` to force a 400) and
+  member POST now records `type: USER` like the real API.
+
+**Actions** (body `{exposureIds[] | filter, action, options, dryRun, confirmCount}`)
+
+| `action` | Field / call | Default target, allowed `options.value` |
+|---|---|---|
+| `restrict_join` | `whoCanJoin` | `INVITED_CAN_JOIN`; also `CAN_REQUEST_TO_JOIN`, `ALL_IN_DOMAIN_CAN_JOIN` |
+| `restrict_view` | `whoCanViewGroup` | `ALL_MEMBERS_CAN_VIEW`; also `ALL_IN_DOMAIN_CAN_VIEW`, `ALL_MANAGERS_CAN_VIEW` |
+| `restrict_discover` | `whoCanDiscoverGroup` | `ALL_MEMBERS_CAN_DISCOVER`; also `ALL_IN_DOMAIN_CAN_DISCOVER` |
+| `restrict_post` | `whoCanPostMessage` | `ALL_MEMBERS_CAN_POST`; also domain/managers/owners. `NONE_CAN_POST` not offered (Google rejects it unless the group is archived) |
+| `block_external_members` | `allowExternalMembers → "false"` | new in Phase 2, for the "external members allowed" (at-risk) flag. Existing external members stay |
+| `show_in_gal` | `includeInGlobalAddressList → "true"` | |
+| `remove_external_members` | `DELETE members/{email}`, scope `admin.directory.group.member` | all current external `USER` members, or `options.emails` (one group only) |
+| `assign_owner` | `PATCH members/{email} {role: OWNER}` if already a member, else `POST` | `options.email`, must be in an internal domain. Uses `admin.directory.group.member`, not `admin.directory.group` as the plan said — that is the scope offboarding already uses for the same calls |
+
+**Decisions**
+- **Preview is the default**: only `dryRun: false` changes anything. More
+  than 25 groups needs `confirmCount` and runs as a background job; a
+  preview of a large selection checks the first 25.
+- **Settings fixes only touch a group whose CURRENT value is still the risky
+  one** (`ANYONE_CAN_*`, `allowExternalMembers "true"`, GAL `"false"`). A
+  bulk "restrict join" never re-tightens a group already restricted another
+  way; a group fixed in the Admin console since the scan is `skipped` and its
+  row brought up to date.
+- **Undo reverses exactly what was changed**, not a snapshot: settings undo
+  PATCHes the stored `from` values, membership undo re-adds removed members
+  with their stored role (`MANAGER` stays `MANAGER`), removes an added owner,
+  or restores a promoted member's previous role. Batch undo runs newest
+  first, 50 per request. So undoing an older fix cannot wipe out a newer one.
+- The report row is re-classified after every fix or undo from what it
+  already stores (owners + external members are all classification needs) —
+  no extra API calls. `remediated` = no exposure class, not shadow, no
+  externals allowed, has an owner. "Hidden from the directory" on its own
+  does not block `remediated`: a quiet hidden group is not a finding.
+- Groups whose only finding is "no owner" ARE stored by the scan
+  (`classifyGroup` treats `orphaned` as interesting), so `assign_owner`
+  reaches them. (An earlier note in chat said otherwise; it was wrong.)
+- A change Google refuses is saved to History as `failed` with the reason;
+  it has nothing to undo.
+
+**Test results (stand-in only):** `test_groups_remediation.py` all 4
+scenarios + access, 66 checks; Phase 1 suite re-run (main/dwd/cancel 78,
+kill 35) and `test_offboarding.py` (104) unchanged.
+
+**Still open before using it on a client domain:** VERIFY-1 (does
+`groups.patch` work impersonating the admin account?), VERIFY-4 (is a PATCH
+readable back immediately?), VERIFY-5 (pending join requests when
+restricting join), plus: does `members.get` return 404 for a non-member the
+way `assign_owner` expects.
 
 ## Later (not in this spec)
 

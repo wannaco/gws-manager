@@ -53,7 +53,7 @@ scope.
 | `drive` | **Drive exposure, fixing sharing only** — removing external people or links, and undoing that. Optional: scans, reports and CSV export work without it, but Preview and Apply need it. It changes *sharing settings* only; the app never reads, edits, moves or deletes file contents |
 | `admin.directory.user.security` | **Offboarding** — list and revoke a person's connected apps and app passwords, invalidate backup codes, sign them out everywhere |
 | `admin.datatransfer` | **Offboarding** — move a leaver's Drive and Calendar to their successor |
-| `admin.directory.group.member` | **Offboarding** — make the successor a group owner and remove the leaver from groups |
+| `admin.directory.group.member` | **Offboarding** — make the successor a group owner and remove the leaver from groups. **Groups exposure, fixing membership** — removing external members and making someone the owner of a group with none, and undoing that |
 | `gmail.metadata` | **Offboarding, optional** — message count in the inventory only. It cannot read message bodies. Without it the inventory just omits the count |
 | `gmail.readonly` | **Offboarding mail archive** — lets the app read mail in a leaver's mailbox so it can be copied. Used only by that step, and only for the person being offboarded. Granting it means the app *could* read any mailbox, so keep the archive step to cases you started |
 | `gmail.insert` | **Offboarding mail archive** — puts the copied messages into the archive account (like importing; nothing is sent) |
@@ -61,7 +61,7 @@ scope.
 | `admin.directory.group` | **Offboarding, optional** — only needed when "Move the address" gives a leaver's address to a *group* instead of a person |
 | `gmail.send` | **Onboarding welcome message** — used only to send onboarding welcome messages from the sender mailbox you choose in the Onboarding settings (for example `it@`). It sends from that one mailbox and reads nothing |
 | `admin.directory.orgunit.readonly` | **Onboarding, optional** — lists your org units so the template editor can offer them in a list. Without it you can still type the path. |
-| `apps.groups.settings` | **Groups exposure** — reads each group's access settings (who can join, view, post, discover it; whether it's hidden from the directory). This is the *only* scope Google provides for the Groups Settings API, so it covers write too — the app only ever calls `GET` with it in this release |
+| `apps.groups.settings` | **Groups exposure** — reads each group's access settings (who can join, view, post, discover it; whether it's hidden from the directory). This is the *only* scope Google provides for the Groups Settings API, so it covers write too. Scans only read with it; it changes a group's settings only when an admin applies a fix (Preview first, one setting at a time, every change can be undone) |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail

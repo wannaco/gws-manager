@@ -369,6 +369,7 @@
       <div class="tabs tabs-boxed mb-3 w-fit max-w-full overflow-x-auto flex-nowrap">
         <a class="tab tab-active whitespace-nowrap" id="gx-tab-groups" onclick="gxTab('groups')">Groups</a>
         <a class="tab whitespace-nowrap" id="gx-tab-domains" onclick="gxTab('domains')">Domains</a>
+        <a class="tab whitespace-nowrap" id="gx-tab-history" onclick="gxTab('history')">History</a>
       </div>
       <div class="overflow-x-auto bg-base-100 border border-base-300 rounded-2xl mb-4">
         <table class="table table-sm">
@@ -397,10 +398,28 @@
           <button class="btn btn-xs btn-outline" onclick="gxFilter()">Search</button>
           <button class="btn btn-xs btn-outline ml-auto" onclick="exportGroupsCsv()">Export CSV</button>
         </div>
+        <div id="gx-actionbar" class="dx-actionbar hidden mb-2">
+          <span id="gx-sel-count" class="font-semibold text-sm"></span>
+          <a id="gx-sel-all" class="link text-xs hidden" onclick="gxSelectAllMatching()"></a>
+          <select id="gx-act" class="select select-bordered select-xs" onchange="gxActChange()">
+            <option value="restrict_join">Only invited people can join</option>
+            <option value="restrict_view">Only members can view messages</option>
+            <option value="restrict_discover">Only members can find the group</option>
+            <option value="restrict_post">Only members can post</option>
+            <option value="block_external_members">Don't allow external members</option>
+            <option value="show_in_gal">Show in the directory</option>
+            <option value="remove_external_members">Remove all external members</option>
+            <option value="assign_owner">Make someone the owner</option>
+          </select>
+          <input id="gx-act-owner" type="email" list="gx-users" class="input input-bordered input-xs w-52 hidden" placeholder="owner@yourdomain.com" oninput="gxSearchUsers(this.value)">
+          <button class="btn btn-xs btn-primary" onclick="gxPreview()">Preview</button>
+          <button class="btn btn-xs btn-ghost" onclick="gxClearSel()">Clear</button>
+        </div>
+        <datalist id="gx-users"></datalist>
         <div class="overflow-x-auto">
           <table class="table table-xs table-zebra">
-            <thead><tr><th>Group</th><th>Flags</th><th>Members</th><th>Owners</th><th>External addresses</th></tr></thead>
-            <tbody id="gx-groups-body"><tr><td colspan="5" class="opacity-50">Loading…</td></tr></tbody>
+            <thead><tr><th><input id="gx-pick-page" type="checkbox" class="checkbox checkbox-xs" onchange="gxTogglePage(this.checked)"></th><th>Group</th><th>Flags</th><th>Members</th><th>Owners</th><th>External addresses</th><th></th></tr></thead>
+            <tbody id="gx-groups-body"><tr><td colspan="7" class="opacity-50">Loading…</td></tr></tbody>
           </table>
         </div>
         <div class="flex items-center gap-2 mt-2 text-xs">
@@ -410,6 +429,11 @@
         </div>
       </div>
     </div>
+
+    <dialog id="gx-dialog" class="modal">
+      <div class="modal-box max-w-3xl" id="gx-dialog-body"></div>
+      <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+    </dialog>
 
     <div class="gws-panel">
       <h3 class="font-semibold text-sm mb-1">Settings</h3>

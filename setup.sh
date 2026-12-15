@@ -82,6 +82,7 @@ gcloud services enable admin.googleapis.com
 gcloud services enable gmail.googleapis.com
 gcloud services enable calendar-json.googleapis.com
 gcloud services enable drive.googleapis.com
+gcloud services enable groupssettings.googleapis.com
 echo -e "${GREEN}✓ APIs enabled${NC}"
 
 # Step 3: Create service account

@@ -173,9 +173,9 @@ by the bundled `caddy/Caddyfile`, which your proxy replaces:
 
 Remove or mask the `Server` header if your proxy sends one.
 
-A `Content-Security-Policy` is deliberately **not** included: the frontend loads
-Tailwind, htmx, GrapesJS and Font Awesome from CDNs and uses inline handlers, so a
-CSP has to allow those origins and `unsafe-inline`. Publishing one untested would
+A `Content-Security-Policy` is deliberately **not** included: the frontend serves
+all of its scripts, styles and fonts itself, but uses inline handlers, so a CSP
+has to allow `unsafe-inline`. Publishing one untested would
 break the UI, and a loose one is worse than none because it reads as coverage that
 isn't there. If you want a CSP, tune it against your own deployment and tighten
 from there.
@@ -303,7 +303,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 
 ## Features
 
-- **Email signatures** — drag-and-drop GrapesJS editor, templates with placeholders (`{{name}}`, `{{email}}`, `{{title}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{photoUrl}}`, …), bulk apply to selected users
+- **Email signatures** — rich-text editor (SunEditor), templates with placeholders (`{{name}}`, `{{email}}`, `{{title}}`, `{{department}}`, `{{company}}`, `{{phone}}`, `{{photoUrl}}`, …), bulk apply to selected users
 - **Delegation** — add/remove Gmail delegates per user
 - **Forwarding** — forwarding addresses + auto-forwarding rules
 - **Filters** — create/delete Gmail filters
@@ -314,6 +314,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 - **Drive exposure** — find every file shared outside the organisation, per user and per Shared Drive, with an exportable list, plus one-click fixes with preview and undo, and an optional scheduled scan that alerts your webhook about newly shared files (admins only). Works on every Workspace edition and covers folders. Reads sharing settings only: **no file contents are ever read or downloaded**, and no AI is involved
 - **Offboarding** — a guided, logged process for a leaver: see what is connected and what would break, cut access, hand over mail, transfer Drive and Calendar to a successor, fix group ownership, copy the mailbox byte for byte into an archive account, move their address to the successor or a group (the account is renamed with a prefix you choose, e.g. `former-jane@`, so nothing bounces), then suspend and, after a waiting period you can cancel, delete. Every step has a preview. Mail is copied as-is, never read or analysed (admins only)
 - **Onboarding** — prepare a new hire in the app, then create and activate their account at the date and hour your own procedure says, from a role template (OU, address pattern, aliases, groups, Shared Drives, calendars, signature, send-as, welcome message). Nothing is created in Google until the time you choose. Add hires by form, CSV, or a token-protected API (admins only)
+- **Groups exposure** — find Google Groups with risky settings (anyone can join, view, post, or discover the group; external members present or allowed) and, especially, "shadow groups" — hidden from the company directory *and* risky — with an exportable list (admins only). Fix them one group at a time or in bulk — restrict who can join, view, find or post, block or remove external members, assign an owner — with a preview before anything changes and undo from History. Reads group settings and membership only: no group messages are ever read
 - **Audit webhook** — optional webhook URL receives audit events (domain.connect, signature.update, bulkApply, …)
 - **User roles** — `admin`, or `user` for helpdesk: read the domain and manage signatures without being able to change who has access to a mailbox. See [App roles](#app-roles-user-and-admin).
 
@@ -467,7 +468,7 @@ silently produce wrong behaviour rather than errors — is in
 ## Tech Stack
 
 - **PocketBase** — Backend/database/auth
-- **GrapesJS** — Drag & drop signature editor
+- **SunEditor** — Signature editor
 - **DaisyUI + Tailwind** — UI components
 - **HTMX** — Dynamic component loading
 - **Go** — RS256 JWT signer sidecar

@@ -58,6 +58,33 @@ routerAdd("GET", "/gws/policies", (e) => {
             r.fields = desc.fields;
             r.scopeLabel = p.labelForScope(r.scopeKind, r.scopeId, ou, groups);
         }
+        // One line per page load: what the scope resolution actually saw. Low
+        // volume, and the only way to diagnose a domain where an OU stays unnamed.
+        try {
+            var kinds = { ou: 0, group: 0, query: 0, other: 0 };
+            var resolved = 0, unresolved = [];
+            for (var ki = 0; ki < rows.length; ki++) {
+                var kr = rows[ki];
+                if (kr.scopeKind === "ou") {
+                    kinds.ou++;
+                    if (p.resolveOuPath(ou, kr.scopeId)) resolved++; else unresolved.push(p.ouKey(kr.scopeId));
+                } else if (kr.scopeKind === "group") kinds.group++;
+                else if (kr.scopeKind === "query") kinds.query++;
+                else kinds.other++;
+            }
+            var sample = [];
+            if (ou && ou.map) {
+                var sk = Object.keys(ou.map);
+                for (var si = 0; si < sk.length && si < 4; si++) sample.push(sk[si] + "=" + ou.map[sk[si]]);
+            }
+            console.log("gws-policies: rows=" + rows.length + " ou=" + kinds.ou + " group=" + kinds.group +
+                " query=" + kinds.query + " | resolvedOu=" + resolved + " unresolved=" + unresolved.length +
+                (unresolved.length ? " [" + unresolved.slice(0, 5).join(",") + "]" : "") +
+                " | listCount=" + (ou ? ou.count : -1) + " via=" + (ou ? ou.via : "") +
+                " gets=" + (ou ? ou.gets : 0) + " getFails=" + (ou ? ou.getFails : 0) +
+                " error=" + (ouError || "-") + " map=" + (ou && ou.map ? Object.keys(ou.map).length : 0) +
+                " sample=" + sample.join(";"));
+        } catch (_) {}
         for (var j = 0; j < changes.length; j++) {
             var c = changes[j];
             var d = p.describeChange(c);

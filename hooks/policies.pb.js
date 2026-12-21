@@ -31,15 +31,22 @@ routerAdd("GET", "/gws/policies", (e) => {
         var sa = null;
         try { sa = h.decryptSAKey(t); } catch (_) {}
         var adminEmail = t.get("adminEmail") || "";
+        var groups = null;
         if (sa && adminEmail) {
-            var wantIds = [];
-            for (var wi = 0; wi < rows.length; wi++) {
-                if (rows[wi].scopeKind === "ou" && rows[wi].scopeId) wantIds.push(rows[wi].scopeId);
-            }
-            for (var wj = 0; wj < changes.length; wj++) {
-                if (changes[wj].scopeKind === "ou" && changes[wj].scopeId) wantIds.push(changes[wj].scopeId);
-            }
+            var wantIds = [], wantGroups = [];
+            var addScope = function (kind, id) {
+                if (!id) return;
+                if (kind === "ou") wantIds.push(id);
+                else if (kind === "group") wantGroups.push(id);
+                else if (kind === "query") {
+                    var ids = p.ouIdsInQuery(id);
+                    for (var k = 0; k < ids.length; k++) wantIds.push(ids[k]);
+                }
+            };
+            for (var wi = 0; wi < rows.length; wi++) addScope(rows[wi].scopeKind, rows[wi].scopeId);
+            for (var wj = 0; wj < changes.length; wj++) addScope(changes[wj].scopeKind, changes[wj].scopeId);
             ou = p.ouPaths(sa, adminEmail, wantIds);
+            groups = p.groupNames(sa, adminEmail, wantGroups);
             ouError = ou.error || "";
             if (ouError) console.log("gws-policies: org units unavailable: " + ouError);
         }
@@ -49,11 +56,7 @@ routerAdd("GET", "/gws/policies", (e) => {
             var desc = p.describePolicy(r);
             r.title = desc.title;
             r.fields = desc.fields;
-            if (ou && r.scopeKind === "ou" && r.scopeId) {
-                var path = p.resolveOuPath(ou, r.scopeId);
-                if (path === "/") r.scopeLabel = "Root OU (/)";
-                else if (path) r.scopeLabel = "Sub-OU: " + path;
-            }
+            r.scopeLabel = p.labelForScope(r.scopeKind, r.scopeId, ou, groups);
         }
         for (var j = 0; j < changes.length; j++) {
             var c = changes[j];
@@ -62,11 +65,7 @@ routerAdd("GET", "/gws/policies", (e) => {
             c.fieldLabel = d.fieldLabel;
             c.beforeText = d.beforeText;
             c.afterText = d.afterText;
-            if (ou && c.scopeKind === "ou" && c.scopeId) {
-                var cpath = p.resolveOuPath(ou, c.scopeId);
-                if (cpath === "/") c.scopeLabel = "Root OU (/)";
-                else if (cpath) c.scopeLabel = "Sub-OU: " + cpath;
-            }
+            c.scopeLabel = p.labelForScope(c.scopeKind, c.scopeId, ou, groups);
         }
 
         e.json(200, {

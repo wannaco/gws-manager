@@ -183,6 +183,16 @@ def main():
         check("...and the stored row label too",
               st == 200 and r["policies"][0]["scopeLabel"] == "Sub-OU: /Sales", r["policies"][0].get("scopeLabel"))
 
+        # ── 6c. a unit the list omits (the root) is looked up by id ───────
+        cfg(policies=[policy("settings/gmail.pop_access", {"enablePopAccess": "true"}, ou="orgUnits/root01")],
+            dir={"orgunits": ["/Sales"], "orgunit_ids": {"/Sales": "ou02"},
+                 "orgunit_by_id": {"root01": "/"}})
+        st, r = scan()
+        st2, r2 = api("GET", "/gws/policies")
+        check("a unit missing from the list is resolved with orgunits.get",
+              st == 200 and st2 == 200 and r2["policies"][0]["scopeLabel"] == "Root OU (/)",
+              (r2.get("ouNames"), r2["policies"][0].get("scopeLabel")))
+
         # ── 7. System policies are snapshotted, and an empty scope means all users ──
         cfg(policies=[policy("settings/security.password", {"allowedStrength": "STRONG"}, ptype="SYSTEM")])
         st, r = scan()

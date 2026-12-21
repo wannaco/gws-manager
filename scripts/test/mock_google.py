@@ -194,6 +194,14 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"organizationUnits": [
                 {"orgUnitId": ids.get(x, "id" + str(i)), "orgUnitPath": x, "name": x.strip("/")}
                 for i, x in enumerate(d.get("orgunits", ["/Sales", "/Support"]))]})
+        # orgunits.get accepts the orgUnitId: used when the list omits a unit
+        # (the root org unit is not returned by type=all)
+        if "/orgunits/" in path and method == "GET":
+            oid = urllib.parse.unquote(segs[-1])
+            by_id = d.get("orgunit_by_id") or {}
+            if oid in by_id:
+                return self._send(200, {"orgUnitId": oid, "orgUnitPath": by_id[oid], "name": by_id[oid].strip("/")})
+            return self._err(404, "notFound", "org unit not found: " + oid)
         # ---- Data Transfer
         if "/datatransfer/v1/" in path:
             if segs[-1] == "applications":

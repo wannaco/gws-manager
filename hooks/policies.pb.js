@@ -39,7 +39,7 @@ routerAdd("GET", "/gws/policies", (e) => {
             r.title = desc.title;
             r.fields = desc.fields;
             if (ou && r.scopeKind === "ou" && r.scopeId) {
-                var path = ou.map[r.scopeId];
+                var path = p.resolveOuPath(ou, r.scopeId);
                 if (path === "/") r.scopeLabel = "Root OU (/)";
                 else if (path) r.scopeLabel = "Sub-OU: " + path;
             }
@@ -52,7 +52,7 @@ routerAdd("GET", "/gws/policies", (e) => {
             c.beforeText = d.beforeText;
             c.afterText = d.afterText;
             if (ou && c.scopeKind === "ou" && c.scopeId) {
-                var cpath = ou.map[c.scopeId];
+                var cpath = p.resolveOuPath(ou, c.scopeId);
                 if (cpath === "/") c.scopeLabel = "Root OU (/)";
                 else if (cpath) c.scopeLabel = "Sub-OU: " + cpath;
             }

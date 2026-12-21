@@ -21,10 +21,48 @@ routerAdd("GET", "/gws/policies", (e) => {
     var t = h.getUserConfig(e, u.id); if (!t) return;
     try {
         var snap = p.latestSnapshot();
+        var rows = p.snapshotRows(snap);
+        var changes = snap ? p.recentChanges({ snapshotId: snap.id, limit: 100 }) : [];
+
+        // Org-unit names: best effort on every read, so a snapshot taken while the
+        // orgunit scope was missing still shows the OU once it is fixed (and a
+        // missing scope is reported instead of quietly showing raw ids).
+        var ou = null, ouError = "";
+        var sa = null;
+        try { sa = h.decryptSAKey(t); } catch (_) {}
+        var adminEmail = t.get("adminEmail") || "";
+        if (sa && adminEmail) { ou = p.ouPaths(sa, adminEmail); ouError = ou.error || ""; }
+
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            var desc = p.describePolicy(r);
+            r.title = desc.title;
+            r.fields = desc.fields;
+            if (ou && r.scopeKind === "ou" && r.scopeId) {
+                var path = ou.map[r.scopeId];
+                if (path === "/") r.scopeLabel = "Root OU (/)";
+                else if (path) r.scopeLabel = "Sub-OU: " + path;
+            }
+        }
+        for (var j = 0; j < changes.length; j++) {
+            var c = changes[j];
+            var d = p.describeChange(c);
+            c.title = d.title;
+            c.fieldLabel = d.fieldLabel;
+            c.beforeText = d.beforeText;
+            c.afterText = d.afterText;
+            if (ou && c.scopeKind === "ou" && c.scopeId) {
+                var cpath = ou.map[c.scopeId];
+                if (cpath === "/") c.scopeLabel = "Root OU (/)";
+                else if (cpath) c.scopeLabel = "Sub-OU: " + cpath;
+            }
+        }
+
         e.json(200, {
             snapshot: p.snapshotView(snap),
-            policies: p.snapshotRows(snap),
-            changes: snap ? p.recentChanges({ snapshotId: snap.id, limit: 100 }) : []
+            policies: rows,
+            changes: changes,
+            ouNames: { ok: !!(ou && !ouError), error: ouError }
         });
     } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
 });

@@ -193,6 +193,24 @@ def main():
               st == 200 and st2 == 200 and r2["policies"][0]["scopeLabel"] == "Root OU (/)",
               (r2.get("ouNames"), r2["policies"][0].get("scopeLabel")))
 
+        # ── 6d. group scopes and multi-clause (CEL) scopes get names too ──
+        grp_policy = {"name": "policies/grp", "type": "ADMIN", "policyQuery": {"group": "grp01"},
+                      "setting": {"type": "settings/gmail.pop_access", "value": {"enablePopAccess": "false"}}}
+        cel_policy = {"name": "policies/cel", "type": "ADMIN",
+                      "policyQuery": {"query": "entity.org_units.exists(org_unit, org_unit.org_unit_id == orgUnitId('ou02'))"},
+                      "setting": {"type": "settings/gmail.pop_access", "value": {"enablePopAccess": "false"}}}
+        cfg(policies=[grp_policy, cel_policy],
+            dir={"orgunits": ["/"], "orgunit_ids": {"/": "root01"},
+                 "orgunit_by_id": {"ou02": "/Sales"},
+                 "groups": {"grp01": {"id": "grp01", "email": "contractors@example.com", "name": "Contractors", "members": []}}})
+        st, r = scan()
+        st2, r2 = api("GET", "/gws/policies")
+        labels = sorted(x["scopeLabel"] for x in (r2.get("policies") or []))
+        check("a group scope shows the group's email",
+              st == 200 and st2 == 200 and "Group: contractors@example.com" in labels, labels)
+        check("a query scope names the org units it mentions",
+              "Sub-OU: /Sales" in labels and len(labels) == 2, labels)
+
         # ── 7. System policies are snapshotted, and an empty scope means all users ──
         cfg(policies=[policy("settings/security.password", {"allowedStrength": "STRONG"}, ptype="SYSTEM")])
         st, r = scan()

@@ -110,6 +110,13 @@ def main():
         check("field is labelled and its value is words",
               f0.get("label") == "Users can turn on 2-Step Verification" and f0.get("value") == "Yes", f0)
 
+        # The org unit list must ask for the parent too, or the root OU is missing
+        # from it (type=all returns only the units below the one you name).
+        ou_calls = [x for x in t.mock_log() if str(x.get("path", "")).endswith("/orgunits")]
+        check("org units requested with type=allIncludingParent",
+              bool(ou_calls) and (ou_calls[-1].get("q") or {}).get("type") == "allIncludingParent",
+              [c.get("q") for c in ou_calls][:2])
+
         # ── 2. same policies again: no diff ──────────────────────────────────
         st, r = scan()
         check("unchanged scan reports no changes", st == 200 and r.get("changesCount") == 0 and r.get("baseline") is False, r)

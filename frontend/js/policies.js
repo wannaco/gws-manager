@@ -105,8 +105,11 @@ function poRender() {
     (PO.snap.changesCount ? ' · <span class="text-warning">' + esc(PO.snap.changesCount) + ' change(s)</span>' : '') +
     '</span>' +
     (PO.ouNames && PO.ouNames.ok === false
-      ? '<div class="text-xs text-warning mt-1">Could not read the org unit list, so OU names may be missing. ' +
-        'Add <code>admin.directory.orgunit.readonly</code> to the domain-wide delegation entry.</div>'
+      ? '<div class="text-xs text-warning mt-1">Org unit names unavailable' +
+        (PO.ouNames.error && PO.ouNames.error !== 'scope' ? ' (' + esc(PO.ouNames.error) + ')' : '') +
+        '. Needs <code>admin.directory.orgunit.readonly</code> in the domain-wide delegation entry' +
+        (PO.ouNames.error === 'scope' ? ' — Google refused the org unit list for that scope.' : '.') +
+        '</div>'
       : '');
 
   if (!PO.rows.length) {

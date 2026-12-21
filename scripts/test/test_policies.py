@@ -162,6 +162,20 @@ def main():
         check("only GET requests went to the policies API", verbs == ["GET"], verbs)
         check("policies API was called", len(policy_log_entries()) >= 1, len(policy_log_entries()))
 
+        # ── 6b. the org-unit resource name (`orgUnits/<id>`) still resolves ──
+        # The live API returns policyQuery.orgUnit as "orgUnits/03ph8a2z…" while
+        # the Directory org-unit list keys on the bare id.
+        cfg(policies=[policy("settings/gmail.pop_access", {"enablePopAccess": "true"}, ou="orgUnits/ou02")])
+        st, r = scan()
+        pop = [c for c in (r.get("changes") or []) if c.get("settingType") == "settings/gmail.pop_access"]
+        check("orgUnits/ prefixed scope is labelled from the org unit list",
+              st == 200 and len(pop) == 1 and pop[0]["scopeLabel"] == "Sub-OU: /Sales", r.get("changes"))
+        check("the key keeps the raw scope id (no rename in the diff)",
+              len(pop) == 1 and pop[0]["key"] == "settings/gmail.pop_access|ou:orgUnits/ou02", pop)
+        st, r = api("GET", "/gws/policies")
+        check("...and the stored row label too",
+              st == 200 and r["policies"][0]["scopeLabel"] == "Sub-OU: /Sales", r["policies"][0].get("scopeLabel"))
+
         # ── 7. System policies are snapshotted, and an empty scope means all users ──
         cfg(policies=[policy("settings/security.password", {"allowedStrength": "STRONG"}, ptype="SYSTEM")])
         st, r = scan()

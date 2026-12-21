@@ -25,7 +25,7 @@ app under **Settings**.
 | | |
 |---|---|
 | GCP project | one, dedicated to this app |
-| APIs enabled | `admin.googleapis.com`, `gmail.googleapis.com`, `calendar-json.googleapis.com`, `drive.googleapis.com`, `groupssettings.googleapis.com` |
+| APIs enabled | `admin.googleapis.com`, `gmail.googleapis.com`, `calendar-json.googleapis.com`, `drive.googleapis.com`, `groupssettings.googleapis.com`, `cloudidentity.googleapis.com` |
 | Service account | `gws-admin-sa` |
 | Domain-wide delegation | enabled on that service account |
 
@@ -62,6 +62,7 @@ scope.
 | `gmail.send` | **Onboarding welcome message** — used only to send onboarding welcome messages from the sender mailbox you choose in the Onboarding settings (for example `it@`). It sends from that one mailbox and reads nothing |
 | `admin.directory.orgunit.readonly` | **Onboarding, optional** — lists your org units so the template editor can offer them in a list. Without it you can still type the path. |
 | `apps.groups.settings` | **Groups exposure** — reads each group's access settings (who can join, view, post, discover it; whether it's hidden from the directory). This is the *only* scope Google provides for the Groups Settings API, so it covers write too. Scans only read with it; it changes a group's settings only when an admin applies a fix (Preview first, one setting at a time, every change can be undone) |
+| `cloud-identity.policies` | **Policies (policy watch)** — reads the domain's admin-configured Cloud Identity policies (2-Step Verification, password, Drive/Gmail/Chat sharing…) per org unit or group. The scope covers write as well, but nothing in this app writes a policy: the feature only snapshots and diffs them |
 
 > **Copy them exactly, one per line.** A trailing space, a wrong character, or a
 > scope authorised in the Admin Console but not requested by the app will fail
@@ -169,7 +170,7 @@ gcloud iam service-accounts describe \
   --format='value(oauth2ClientId)'
 ```
 
-### 6. Authorise the twenty scopes
+### 6. Authorise the twenty-one scopes
 
 See [Authorise domain-wide delegation](#authorise-domain-wide-delegation) below.
 
@@ -201,7 +202,7 @@ Console, and it is the one people miss.
 3. **Domain-wide delegation** → **Manage Domain-wide Delegation**.
 4. **Add new**.
 5. **Client ID** — the numeric OAuth client ID from step 5 above. Not the email.
-6. **OAuth scopes** — paste all twenty, comma-separated on one line, or one per line
+6. **OAuth scopes** — paste all twenty-one, comma-separated on one line, or one per line
    if the field accepts it:
 
    ```
@@ -224,7 +225,8 @@ Console, and it is the one people miss.
    https://www.googleapis.com/auth/admin.directory.group,
    https://www.googleapis.com/auth/gmail.send,
    https://www.googleapis.com/auth/admin.directory.orgunit.readonly,
-   https://www.googleapis.com/auth/apps.groups.settings
+   https://www.googleapis.com/auth/apps.groups.settings,
+   https://www.googleapis.com/auth/cloud-identity.policies
    ```
 
 7. **Authorize**.
@@ -249,6 +251,7 @@ DWD changes can take a few minutes to propagate.
 | Drive exposure: Shared Drives "skipped: … insufficient authentication scopes" | `drive.readonly` is missing. My Drive results are fine; add the scope and scan again |
 | `invalid_grant` | The service-account key was deleted or rotated; create a new one and re-upload |
 | Groups exposure scan fails naming the scope, or the UI shows "scope not authorised" | `apps.groups.settings` is missing from the Domain-wide delegation entry, or `groupssettings.googleapis.com` is not enabled on the project. Add/enable it and scan again |
+| Policies scan fails naming the scope, or the UI shows "scope not authorised" | `cloud-identity.policies` is missing from the Domain-wide delegation entry, or `cloudidentity.googleapis.com` is not enabled on the project. Add/enable it and scan again |
 
 `./verify.sh` checks the project, the APIs, the service account, and prints the
 Client ID and scopes it finds — run it first when something fails.

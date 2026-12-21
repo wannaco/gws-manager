@@ -38,6 +38,12 @@ async function poLoad() {
     poRender();
   } catch (e) {
     notify(e.message, 'error');
+    // A failed load must not look like "no scan yet".
+    const st = poEl('po-status');
+    const empty = poEl('po-empty');
+    if (st) st.innerHTML = '<span class="text-error">Could not load the snapshot: ' + esc(e.message) +
+      ' The last scan is still stored — reload to try again.</span>';
+    if (empty) empty.classList.add('hidden');
   }
 }
 

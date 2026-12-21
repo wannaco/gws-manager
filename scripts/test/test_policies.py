@@ -211,6 +211,16 @@ def main():
         check("a query scope names the org units it mentions",
               "Sub-OU: /Sales" in labels and len(labels) == 2, labels)
 
+        # ── 6e. the Directory API returns orgUnitId as 'id:<…>' ────────
+        # (the list is the only place the name comes from; the ids must match)
+        cfg(policies=[policy("settings/gmail.pop_access", {"enablePopAccess": "true"}, ou="orgUnits/0rootX")],
+            dir={"orgunits": ["/"], "orgunit_ids": {"/": "id:0rootX"}})
+        st, r = scan()
+        st2, r2 = api("GET", "/gws/policies")
+        check("'id:' prefixed orgUnitId in the list still matches the policy scope",
+              st == 200 and st2 == 200 and r2["policies"][0]["scopeLabel"] == "Root OU (/)",
+              (r2.get("ouNames"), r2["policies"][0].get("scopeLabel")))
+
         # ── 7. System policies are snapshotted, and an empty scope means all users ──
         cfg(policies=[policy("settings/security.password", {"allowedStrength": "STRONG"}, ptype="SYSTEM")])
         st, r = scan()

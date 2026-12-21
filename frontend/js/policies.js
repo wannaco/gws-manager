@@ -6,7 +6,7 @@
 // Nothing on this page changes a policy. Everything from the API is untrusted
 // text and goes through esc() before it touches innerHTML.
 
-const PO = { snap: null, rows: [], changes: [], busy: false };
+const PO = { snap: null, rows: [], changes: [], busy: false, ouNames: null };
 
 function poEl(id) { return document.getElementById(id); }
 function poAttr(s) { return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
@@ -34,6 +34,7 @@ async function poLoad() {
     PO.snap = r.snapshot || null;
     PO.rows = r.policies || [];
     PO.changes = r.changes || [];
+    PO.ouNames = r.ouNames || null;
     poRender();
   } catch (e) {
     notify(e.message, 'error');
@@ -71,12 +72,12 @@ async function poExport() {
   } catch (e) { notify('Could not export: ' + e.message, 'error'); }
 }
 
-function poValueSummary(v) {
-  if (!v || typeof v !== 'object') return '—';
-  const keys = Object.keys(v).sort();
-  if (!keys.length) return '—';
-  const parts = keys.slice(0, 3).map(k => k + ': ' + (typeof v[k] === 'object' ? JSON.stringify(v[k]) : String(v[k])));
-  return parts.join(' · ') + (keys.length > 3 ? ' · +' + (keys.length - 3) : '');
+// The server sends a readable description with every row: a title plus a list of
+// { label, value } fields. Falls back to the raw identifiers if it is missing.
+function poFieldsText(r) {
+  const f = r.fields || [];
+  if (!f.length) return '—';
+  return f.map(x => x.label + ': ' + x.value).join(' · ');
 }
 
 function poRender() {
@@ -102,7 +103,11 @@ function poRender() {
     ' · ' + esc(PO.snap.count) + ' policies' +
     ' · ' + (PO.snap.kind === 'cron' ? 'daily watch' : 'taken by ' + esc(PO.snap.actor || 'admin')) +
     (PO.snap.changesCount ? ' · <span class="text-warning">' + esc(PO.snap.changesCount) + ' change(s)</span>' : '') +
-    '</span>';
+    '</span>' +
+    (PO.ouNames && PO.ouNames.ok === false
+      ? '<div class="text-xs text-warning mt-1">Could not read the org unit list, so OU names may be missing. ' +
+        'Add <code>admin.directory.orgunit.readonly</code> to the domain-wide delegation entry.</div>'
+      : '');
 
   if (!PO.rows.length) {
     body.innerHTML = '<div class="gws-callout">This domain has no admin-configured Cloud Identity policies — everything is on Google\'s defaults.</div>';
@@ -110,13 +115,13 @@ function poRender() {
     body.innerHTML = '<div class="overflow-x-auto"><table class="table table-sm">' +
       '<thead><tr><th>Setting</th><th>Scope</th><th>Type</th><th>Value</th></tr></thead><tbody>' +
       PO.rows.map(r => '<tr>' +
-        '<td><span class="font-medium">' + esc(poShort(r.settingType)) + '</span>' +
-        '<div class="text-xs opacity-50">' + esc(poGroup(r.settingType)) + '</div></td>' +
+        '<td><span class="font-medium">' + esc(r.title || poShort(r.settingType)) + '</span>' +
+        '<div class="text-xs opacity-50">' + esc(r.settingType) + '</div></td>' +
         '<td>' + esc(r.scopeLabel || r.scopeId || 'All users') + '</td>' +
         '<td>' + (r.policyType === 'SYSTEM'
           ? '<span class="badge badge-xs badge-ghost">Google</span>'
           : '<span class="badge badge-xs badge-neutral">Admin</span>') + '</td>' +
-        '<td class="text-xs" title="' + poAttr(JSON.stringify(r.value || {})) + '">' + esc(poValueSummary(r.value)) + '</td>' +
+        '<td class="text-xs" title="' + poAttr(JSON.stringify(r.value || {})) + '">' + esc(poFieldsText(r)) + '</td>' +
         '</tr>').join('') +
       '</tbody></table></div>';
   }
@@ -134,11 +139,11 @@ function poRender() {
         return '<tr>' +
           '<td class="text-xs whitespace-nowrap">' + esc(poWhen(c.detectedAt)) + '</td>' +
           '<td>' + badge + '</td>' +
-          '<td><span class="font-medium">' + esc(poShort(c.settingType)) + '</span>' +
-          (c.field ? '<div class="text-xs opacity-60">' + esc(c.field) + '</div>' : '') + '</td>' +
+          '<td><span class="font-medium">' + esc(c.title || poShort(c.settingType)) + '</span>' +
+          ((c.fieldLabel || c.field) ? '<div class="text-xs opacity-60">' + esc(c.fieldLabel || c.field) + '</div>' : '') + '</td>' +
           '<td>' + esc(c.scopeLabel || c.scopeId || '') + '</td>' +
-          '<td class="text-xs">' + esc(c.before || '—') + '</td>' +
-          '<td class="text-xs">' + esc(c.after || '—') + '</td>' +
+          '<td class="text-xs">' + esc(c.beforeText !== undefined ? (c.beforeText || '—') : (c.before || '—')) + '</td>' +
+          '<td class="text-xs">' + esc(c.afterText !== undefined ? (c.afterText || '—') : (c.after || '—')) + '</td>' +
           '</tr>';
       }).join('') +
       '</tbody></table></div>';

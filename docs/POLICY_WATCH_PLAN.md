@@ -184,7 +184,17 @@ Real PocketBase against `scripts/test/mock_google.py`, which now serves
 
 - `backend/1795987750_add_policySnapshots.js` — the two collections.
 - `lib/policies.js` — list/normalise/diff/snapshot, the CSV row helper (reuses
-  `lib/drive.js`), `scopeError()`.
+  `lib/drive.js`), `scopeError()`. Also the presentation layer: a `SETTINGS`
+  table that turns `settings/gmail.auto_forwarding` + `{enableAutoForwarding:
+  "false"}` into **“Gmail: automatic forwarding — Users can auto-forward mail:
+  Off”**, and OU scopes into **“Root OU (/)”** / **“Sub-OU: /Sales”**. Applied on
+  read in `GET /gws/policies`, so snapshots taken before the labels existed are
+  readable too; an unknown setting or field falls back to a humanised
+  identifier, and an unresolved org unit says “Org unit (name unavailable — id
+  …)” instead of pretending the id means something. The org unit list is read on
+  every page load so names appear as soon as the optional
+  `admin.directory.orgunit.readonly` scope is delegated (and a missing scope is
+  reported in the page header).
 - `hooks/policies.pb.js` — four routes + the `gws-policy-watch` cron.
 - `frontend/js/policies.js`, a section in
   `frontend/components/dashboard-sections.html`, the sidebar item in
@@ -202,6 +212,5 @@ Real PocketBase against `scripts/test/mock_google.py`, which now serves
 
 - The daily cron is fixed at 05:00 UTC, not configurable per tenant yet.
 - Group scopes show the Cloud Identity group id, not the group's email.
-- `setting.value` keys are shown raw (`allowEnrollment`), not labelled.
 - No "changed since <date>" filter in the UI (the API supports `since`).
 - Writes (create/patch/delete a policy) are deliberately not implemented.

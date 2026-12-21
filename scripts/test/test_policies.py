@@ -97,8 +97,18 @@ def main():
                        "settings/security.two_step_verification_enrollment|ou:root01"], keys)
         by_key = {p["key"]: p for p in pols}
         check("OU id resolved to its path",
-              by_key["settings/gmail.auto_forwarding|ou:ou02"]["scopeLabel"] == "OU /Sales",
+              by_key["settings/gmail.auto_forwarding|ou:ou02"]["scopeLabel"] == "Sub-OU: /Sales",
               by_key["settings/gmail.auto_forwarding|ou:ou02"]["scopeLabel"])
+        check("the root org unit is named, not an id",
+              by_key["settings/security.two_step_verification_enrollment|ou:root01"]["scopeLabel"] == "Root OU (/)",
+              by_key["settings/security.two_step_verification_enrollment|ou:root01"]["scopeLabel"])
+
+        # human-readable rows: a title and {label, value} pairs, not raw JSON
+        enr = by_key["settings/security.two_step_verification_enrollment|ou:root01"]
+        check("row has a human title", enr.get("title") == "2-Step Verification: enrollment", enr.get("title"))
+        f0 = (enr.get("fields") or [{}])[0]
+        check("field is labelled and its value is words",
+              f0.get("label") == "Users can turn on 2-Step Verification" and f0.get("value") == "Yes", f0)
 
         # ── 2. same policies again: no diff ──────────────────────────────────
         st, r = scan()
@@ -123,6 +133,10 @@ def main():
         check("removed row", ("removed", "settings/drive_and_docs.external_sharing", "") in kinds, kinds)
         flipped = [c for c in ch if c["settingType"] == "settings/security.two_step_verification_enrollment"][0]
         check("before/after values", flipped["before"] == "true" and flipped["after"] == "false", flipped)
+        check("change carries readable before/after",
+              flipped.get("beforeText") == "Yes" and flipped.get("afterText") == "No"
+              and flipped.get("title") == "2-Step Verification: enrollment"
+              and flipped.get("fieldLabel") == "Users can turn on 2-Step Verification", flipped)
 
         # ── 4. the change is queryable and exported ──────────────────────────
         st, r = api("GET", "/gws/policies/changes?kind=changed")
@@ -156,6 +170,9 @@ def main():
         st, r = api("GET", "/gws/policies")
         check("system policy is labelled SYSTEM",
               r["policies"][0]["policyType"] == "SYSTEM", r["policies"][0])
+        check("scope with no org unit is 'All users'",
+              r["policies"][0]["scopeLabel"] == "All users", r["policies"][0].get("scopeLabel"))
+        check("org unit names reported as available", (r.get("ouNames") or {}).get("ok") is True, r.get("ouNames"))
 
         # ── 8. a missing DWD scope is reported by name ───────────────────────
         cfg(policies=[TWO_SV], dwd_missing=["cloud-identity.policies"])

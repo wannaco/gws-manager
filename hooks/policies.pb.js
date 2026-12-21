@@ -32,7 +32,14 @@ routerAdd("GET", "/gws/policies", (e) => {
         try { sa = h.decryptSAKey(t); } catch (_) {}
         var adminEmail = t.get("adminEmail") || "";
         if (sa && adminEmail) {
-            ou = p.ouPaths(sa, adminEmail);
+            var wantIds = [];
+            for (var wi = 0; wi < rows.length; wi++) {
+                if (rows[wi].scopeKind === "ou" && rows[wi].scopeId) wantIds.push(rows[wi].scopeId);
+            }
+            for (var wj = 0; wj < changes.length; wj++) {
+                if (changes[wj].scopeKind === "ou" && changes[wj].scopeId) wantIds.push(changes[wj].scopeId);
+            }
+            ou = p.ouPaths(sa, adminEmail, wantIds);
             ouError = ou.error || "";
             if (ouError) console.log("gws-policies: org units unavailable: " + ouError);
         }
@@ -69,7 +76,8 @@ routerAdd("GET", "/gws/policies", (e) => {
             ouNames: {
                 ok: !!(ou && !ouError && ou.count > 0),
                 error: ouError,
-                count: ou ? (ou.count || 0) : 0
+                count: ou ? (ou.count || 0) : 0,
+                via: ou ? (ou.via || "") : ""
             }
         });
     } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }

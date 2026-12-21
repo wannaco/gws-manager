@@ -280,7 +280,7 @@ empty) — once it expires there is no web route back in. **Set
 CLI to hand.
 
 **Doing the Google side for the first time?** That is a separate setup on Google's
-side — a GCP project, five APIs, a service account, and twenty OAuth scopes
+side — a GCP project, six APIs, a service account, and twenty-one OAuth scopes
 authorised in the Admin Console. Full walkthrough, automated and manual:
 
 **→ [Connect Google Workspace](GOOGLE-WORKSPACE.md)**
@@ -315,6 +315,7 @@ works (the documented `openssl rand -hex 32` output is ideal).
 - **Offboarding** — a guided, logged process for a leaver: see what is connected and what would break, cut access, hand over mail, transfer Drive and Calendar to a successor, fix group ownership, copy the mailbox byte for byte into an archive account, move their address to the successor or a group (the account is renamed with a prefix you choose, e.g. `former-jane@`, so nothing bounces), then suspend and, after a waiting period you can cancel, delete. Every step has a preview. Mail is copied as-is, never read or analysed (admins only)
 - **Onboarding** — prepare a new hire in the app, then create and activate their account at the date and hour your own procedure says, from a role template (OU, address pattern, aliases, groups, Shared Drives, calendars, signature, send-as, welcome message). Nothing is created in Google until the time you choose. Add hires by form, CSV, or a token-protected API (admins only)
 - **Groups exposure** — find Google Groups with risky settings (anyone can join, view, post, or discover the group; external members present or allowed) and, especially, "shadow groups" — hidden from the company directory *and* risky — with an exportable list (admins only). Fix them one group at a time or in bulk — restrict who can join, view, find or post, block or remove external members, assign an owner — with a preview before anything changes and undo from History. Reads group settings and membership only: no group messages are ever read
+- **Policies (policy watch)** — a read-only snapshot of the domain's Cloud Identity admin policies (2-Step Verification, password, Drive, Gmail, Chat, groups…) per org unit or group, with a field-level diff against the previous snapshot and an optional daily watch that alerts your webhook when a policy changes or disappears. It never changes a policy (admins only)
 - **Audit webhook** — optional webhook URL receives audit events (domain.connect, signature.update, bulkApply, …)
 - **User roles** — `admin`, or `user` for helpdesk: read the domain and manage signatures without being able to change who has access to a mailbox. See [App roles](#app-roles-user-and-admin).
 

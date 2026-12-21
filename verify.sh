@@ -46,7 +46,7 @@ fi
 # Check 2: APIs enabled
 echo ""
 echo "Checking APIs..."
-APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com drive.googleapis.com groupssettings.googleapis.com)
+APIS=(admin.googleapis.com gmail.googleapis.com calendar-json.googleapis.com drive.googleapis.com groupssettings.googleapis.com cloudidentity.googleapis.com)
 for API in "${APIS[@]}"; do
     if gcloud services list --enabled --project=$PROJECT_ID --filter="name:$API" --format="value(name)" | grep -q "$API"; then
         echo "  ${GREEN}✓ $API${NC}"
@@ -182,6 +182,7 @@ if [ "$ALL_GOOD" = true ]; then
     echo "    https://www.googleapis.com/auth/admin.directory.group   (Offboarding close: only if the alias goes to a group)"
     echo "    https://www.googleapis.com/auth/admin.directory.orgunit.readonly   (Onboarding: org unit picker in templates; optional)"
     echo "    https://www.googleapis.com/auth/gmail.send   (Onboarding: sends the welcome message from the sender mailbox)"
+    echo "    https://www.googleapis.com/auth/cloud-identity.policies   (Policies: reads the domain's Cloud Identity policies - read only)"
 else
     echo "${RED}❌ Some checks failed. Review above.${NC}"
     exit 1

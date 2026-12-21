@@ -469,6 +469,27 @@
     </dialog>
   </div>
 
+  <!-- ── Policies (admin only, read-only) ─────────────────────────────────── -->
+  <div id="section-policies" class="hidden fade-in">
+    <div class="gws-page-head">
+      <div>
+        <h2 class="gws-h2">Policies</h2>
+        <p class="gws-sub">The admin-configured Cloud Identity policies (2-Step Verification, password, Drive, Gmail, Chat…) per org unit or group, and what changed since the last snapshot. Read-only: this page never changes a policy.</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="po-export-btn" class="btn btn-outline btn-sm hidden" onclick="poExport()">Export CSV</button>
+        <button id="po-scan-btn" class="btn btn-primary btn-sm" onclick="poScan()">Scan now</button>
+      </div>
+    </div>
+    <div id="po-status" class="text-sm mb-3"></div>
+    <div id="po-empty" class="gws-callout mb-4">
+      <span>No snapshot yet. Press <b>Scan now</b>: it reads the policies with one API call and stores a baseline. From then on each scan diffs against the previous one and reports what changed.</span>
+    </div>
+    <div id="po-body" class="mb-5"></div>
+    <h3 class="font-semibold text-sm mb-2">Changes since the previous snapshot</h3>
+    <div id="po-changes"></div>
+  </div>
+
   <!-- ── Offboarding (admin only) ───────────────────────────────────────────── -->
   <div id="section-offboarding" class="hidden fade-in">
     <div id="ob-list-view">

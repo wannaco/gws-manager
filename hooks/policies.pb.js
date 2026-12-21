@@ -1,0 +1,126 @@
+// Cloud Identity policy watch — read-only. See docs/POLICY_WATCH_PLAN.md.
+//
+// Kept in its own hooks file, same reasoning as hooks/groups-exposure.pb.js:
+// the logic lives in lib/policies.js (module-level code in a hooks file is
+// invisible inside handlers, see DEVELOPMENT.md). Every handler repeats the
+// same preamble on purpose -- `requireAdmin` must be greppable at each route:
+//
+//   addCorsHeaders -> authUser -> requireAdmin -> getUserConfig
+//
+// The rows are the domain's security settings per org unit, so the helpdesk
+// `user` role must not read them either. Nothing here writes to Google.
+
+// ── Current state ────────────────────────────────────────────────────────────
+
+routerAdd("GET", "/gws/policies", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var snap = p.latestSnapshot();
+        e.json(200, {
+            snapshot: p.snapshotView(snap),
+            policies: p.snapshotRows(snap),
+            changes: snap ? p.recentChanges({ snapshotId: snap.id, limit: 100 }) : []
+        });
+    } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
+});
+
+// ── Take a snapshot (manual) ─────────────────────────────────────────────────
+
+routerAdd("POST", "/gws/policies/scan", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "POST, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    var sa = h.decryptSAKey(t); if (!sa) { e.json(400, { error: "no_service_account" }); return; }
+    var adminEmail = t.get("adminEmail") || "";
+    if (!adminEmail) { e.json(400, { error: "no_admin_email", message: "Finish the setup first." }); return; }
+    try {
+        var r = p.takeSnapshot(sa, adminEmail, { kind: "manual", actor: u.email || u.id, userId: u.id });
+        e.json(200, r);
+    } catch (err) {
+        var se = p.scopeError(err);
+        e.json(se.status, se.body);
+    }
+});
+
+// ── Change history ───────────────────────────────────────────────────────────
+
+routerAdd("GET", "/gws/policies/changes", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var q = e.request.url.query();
+        var since = q.get("since") || "";
+        var out = p.recentChanges({
+            snapshotId: q.get("snapshotId") || "", kind: q.get("kind") || "",
+            settingType: q.get("settingType") || "", since: since, limit: q.get("limit") || 100
+        });
+        e.json(200, { changes: out, count: out.length });
+    } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
+});
+
+// ── CSV of the latest snapshot ───────────────────────────────────────────────
+
+routerAdd("GET", "/gws/policies/export.csv", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var snap = p.latestSnapshot();
+        if (!snap) { e.json(404, { error: "no_snapshot" }); return; }
+        var rows = p.snapshotRows(snap);
+        var out = p.csvRow(["setting_type", "policy_type", "scope_kind", "scope", "value"]);
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            out += p.csvRow([r.settingType, r.policyType, r.scopeKind, r.scopeId || "", p.stableJson(r.value)]);
+        }
+        e.response.header().set("Content-Disposition", 'attachment; filename="policies-' + snap.id + '.csv"');
+        e.response.header().set("Cache-Control", "no-store");
+        e.blob(200, "text/csv; charset=utf-8", toBytes("\ufeff" + out));
+    } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
+});
+
+// ── Daily watch ──────────────────────────────────────────────────────────────
+//
+// One snapshot per configured user (each user is their own tenant here), then
+// the diff alerts through the existing audit webhook. The first snapshot for a
+// tenant is a baseline and sends nothing. A missing scope fails quietly into
+// lastError on the snapshot -- the UI shows it and the admin fixes the
+// delegation entry; there is nothing to retry.
+
+cronAdd("gws-policy-watch", "0 5 * * *", () => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    try {
+        var users = $app.findRecordsByFilter("users", "id != ''", "", 100, 0);
+        for (var i = 0; i < users.length; i++) {
+            var u = users[i];
+            var adminEmail = u.get("adminEmail") || "";
+            if (!adminEmail) continue;
+            var sa = null;
+            try { sa = h.decryptSAKey(u); } catch (_) {}
+            if (!sa) continue;
+            try {
+                p.takeSnapshot(sa, adminEmail, { kind: "cron", actor: "policy watch", userId: u.id });
+            } catch (err) {
+                console.log("gws-policy-watch: " + adminEmail + ": " + p.errText(err));
+            }
+        }
+    } catch (err) {
+        console.log("gws-policy-watch error: " + p.errText(err));
+    }
+});

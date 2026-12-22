@@ -6,7 +6,7 @@
 // Nothing on this page changes a policy. Everything from the API is untrusted
 // text and goes through esc() before it touches innerHTML.
 
-const PO = { snap: null, rows: [], changes: [], busy: false, ouNames: null };
+const PO = { snap: null, rows: [], changes: [], busy: false, ouNames: null, snaps: [], diff: null };
 
 function poEl(id) { return document.getElementById(id); }
 function poAttr(s) { return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
@@ -35,6 +35,8 @@ async function poLoad() {
     PO.rows = r.policies || [];
     PO.changes = r.changes || [];
     PO.ouNames = r.ouNames || null;
+    try { PO.snaps = (await api('GET', '/gws/policies/snapshots')).snapshots || []; } catch (_) { PO.snaps = PO.snaps || []; }
+    poFillCompare();
     poRender();
   } catch (e) {
     notify(e.message, 'error');
@@ -76,6 +78,40 @@ async function poExport() {
     a.click();
     URL.revokeObjectURL(a.href);
   } catch (e) { notify('Could not export: ' + e.message, 'error'); }
+}
+
+// ── Compare two snapshots ────────────────────────────────────────────────
+
+function poSnapLabel(s) {
+  return poWhen(s.takenAt) + ' · ' + (s.kind === 'cron' ? 'daily watch' : 'manual') +
+    ' · ' + s.count + ' policies' + (s.changesCount ? ' · ' + s.changesCount + ' change(s)' : '');
+}
+
+function poFillCompare() {
+  const from = poEl('po-from'), to = poEl('po-to'), bar = poEl('po-compare');
+  if (!from || !to) return;
+  if (bar) bar.classList.toggle('hidden', PO.snaps.length < 2);
+  const opts = PO.snaps.map(s => '<option value="' + poAttr(s.id) + '">' + esc(poSnapLabel(s)) + '</option>').join('');
+  from.innerHTML = opts;
+  to.innerHTML = opts;
+  if (PO.snaps.length >= 2) { from.value = PO.snaps[1].id; to.value = PO.snaps[0].id; }
+  else if (PO.snaps.length === 1) { from.value = PO.snaps[0].id; to.value = PO.snaps[0].id; }
+}
+
+async function poCompare() {
+  const a = poEl('po-from') ? poEl('po-from').value : '';
+  const b = poEl('po-to') ? poEl('po-to').value : '';
+  if (!a || !b) return;
+  if (a === b) { notify('Pick two different snapshots to compare.', 'warning'); return; }
+  try {
+    PO.diff = await api('GET', '/gws/policies/diff?a=' + encodeURIComponent(a) + '&b=' + encodeURIComponent(b));
+    poRender();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function poClearCompare() {
+  PO.diff = null;
+  poRender();
 }
 
 // The server sends a readable description with every row: a title plus a list of
@@ -135,18 +171,30 @@ function poRender() {
       '</tbody></table></div>';
   }
 
-  if (!PO.changes.length) {
-    chg.innerHTML = '<div class="opacity-60 text-sm">Nothing changed in the last snapshot' +
-      (PO.snap.prevId ? '' : ' (this is the baseline)') + '.</div>';
+  // Either the latest snapshot's own changes, or the diff the admin asked for.
+  const list = PO.diff ? (PO.diff.changes || []) : PO.changes;
+  const titleEl = poEl('po-changes-title');
+  const resetBtn = poEl('po-reset');
+  if (titleEl) {
+    titleEl.textContent = PO.diff
+      ? ('Changes from ' + poWhen(PO.diff.from.takenAt) + ' to ' + poWhen(PO.diff.to.takenAt) + ' (' + list.length + ')')
+      : 'Changes since the previous snapshot';
+  }
+  if (resetBtn) resetBtn.classList.toggle('hidden', !PO.diff);
+
+  if (!list.length) {
+    chg.innerHTML = '<div class="opacity-60 text-sm">' + (PO.diff
+      ? 'Nothing changed between those two snapshots.'
+      : 'Nothing changed in the last snapshot' + (PO.snap.prevId ? '' : ' (this is the baseline)') + '.') + '</div>';
   } else {
     chg.innerHTML = '<div class="overflow-x-auto"><table class="table table-sm">' +
-      '<thead><tr><th>When</th><th>Change</th><th>Policy</th><th>Scope</th><th>Before</th><th>After</th></tr></thead><tbody>' +
-      PO.changes.map(c => {
+      '<thead><tr><th>' + (PO.diff ? 'Detected' : 'When') + '</th><th>Change</th><th>Policy</th><th>Scope</th><th>Before</th><th>After</th></tr></thead><tbody>' +
+      list.map(c => {
         const badge = c.kind === 'added' ? '<span class="badge badge-xs badge-success">added</span>'
           : c.kind === 'removed' ? '<span class="badge badge-xs badge-error">removed</span>'
           : '<span class="badge badge-xs badge-warning">changed</span>';
         return '<tr>' +
-          '<td class="text-xs whitespace-nowrap">' + esc(poWhen(c.detectedAt)) + '</td>' +
+          '<td class="text-xs whitespace-nowrap">' + esc(c.detectedAt ? poWhen(c.detectedAt) : '—') + '</td>' +
           '<td>' + badge + '</td>' +
           '<td><span class="font-medium">' + esc(c.title || poShort(c.settingType)) + '</span>' +
           ((c.fieldLabel || c.field) ? '<div class="text-xs opacity-60">' + esc(c.fieldLabel || c.field) + '</div>' : '') + '</td>' +

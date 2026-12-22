@@ -136,6 +136,8 @@ Every route repeats `addCorsHeaders → authUser → requireAdmin → getUserCon
 | GET | `/gws/policies` | latest snapshot + its policies + its change rows |
 | POST | `/gws/policies/scan` | take a snapshot now and diff against the previous one → `{ snapshotId, count, changesCount, changes, baseline }` |
 | GET | `/gws/policies/changes` | `?snapshotId=&kind=&settingType=&since=&limit=` |
+| GET | `/gws/policies/snapshots` | the last 60 snapshots, newest first (id, takenAt, kind, actor, count, changesCount) |
+| GET | `/gws/policies/diff` | `?a=<from>&b=<to>` — diff any two stored snapshots. `b` defaults to the latest, `a` to the snapshot before `b`. Same row shape as the live diff |
 | GET | `/gws/policies/export.csv` | the latest snapshot as CSV (setting_type, policy_type, scope_kind, scope, value) |
 
 **Worker:** `cronAdd("gws-policy-watch", "0 5 * * *")` — one snapshot per
@@ -155,6 +157,9 @@ Admin-only sidebar item **Policies** (under Security):
   `Admin` / `Google` badge, value summary (`k: v · k: v`, full JSON on hover)
 - **Changes since the previous snapshot**: when, `added` / `removed` / `changed`
   badge, policy, scope, before, after
+- **Compare**: two snapshot pickers + **Compare** / **Back to latest**, so any
+  pair of stored snapshots can be diffed (the heading shows the pair and the
+  number of changes)
 - **Scan now**, **Export CSV**
 
 ## Testing (`scripts/test/test_policies.py`)

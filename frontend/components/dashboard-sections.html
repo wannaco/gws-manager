@@ -486,7 +486,16 @@
       <span>No snapshot yet. Press <b>Scan now</b>: it reads the policies with one API call and stores a baseline. From then on each scan diffs against the previous one and reports what changed.</span>
     </div>
     <div id="po-body" class="mb-5"></div>
-    <h3 class="font-semibold text-sm mb-2">Changes since the previous snapshot</h3>
+    <div class="flex flex-wrap items-center gap-2 mb-2">
+      <h3 class="font-semibold text-sm" id="po-changes-title">Changes since the previous snapshot</h3>
+      <div id="po-compare" class="flex flex-wrap items-center gap-1 ml-auto hidden">
+        <select id="po-from" class="select select-bordered select-xs max-w-[15rem]" title="Compare from"></select>
+        <span class="text-xs opacity-60">→</span>
+        <select id="po-to" class="select select-bordered select-xs max-w-[15rem]" title="Compare to"></select>
+        <button type="button" class="btn btn-xs btn-outline" onclick="poCompare()">Compare</button>
+        <button type="button" id="po-reset" class="btn btn-xs btn-ghost hidden" onclick="poClearCompare()">Back to latest</button>
+      </div>
+    </div>
     <div id="po-changes"></div>
   </div>
 

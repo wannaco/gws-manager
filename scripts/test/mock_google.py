@@ -104,6 +104,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "invalid_grant"})
             return self._send(200, {"access_token": sub + "|" + claim.get("scope", ""), "expires_in": 3600})
 
+        if path == "/v1/policies" and method == "GET":
+            sub, scope = self._sub()
+            with LOCK:
+                STATE["log"].append({"m": method, "path": path, "q": q, "sub": sub})
+            return self._policies(q)
+
         if path.startswith(("/admin/directory/v1/", "/admin/datatransfer/v1/", "/gmail/v1/", "/upload/gmail/v1/", "/calendar/v3/", "/groups/v1/")):
             return self._admin(method, path, q, body)
 
@@ -147,6 +153,20 @@ class H(BaseHTTPRequestHandler):
         ("/users/", "admin.directory.user"), ("/directory/v1/users", "admin.directory.user"),
     ]
 
+    def _policies(self, q):
+        """Cloud Identity policies.list (read only). "policies" is the list to return;
+        set "policies_page_size" to force pageToken paging."""
+        cfg = STATE["config"]
+        rows = list(cfg.get("policies") or [])
+        size = int(cfg.get("policies_page_size") or 0)
+        if size <= 0:
+            return self._send(200, {"policies": rows})
+        start = int(q.get("pageToken") or 0)
+        out = {"policies": rows[start:start + size]}
+        if start + size < len(rows):
+            out["nextPageToken"] = str(start + size)
+        return self._send(200, out)
+
     def _admin(self, method, path, q, body):
         cfg = STATE["config"]
         sub, scope = self._sub()
@@ -170,7 +190,18 @@ class H(BaseHTTPRequestHandler):
         segs = path.split("/")
         # ---- Org units (onboarding picker)
         if segs[-1] == "orgunits" and method == "GET":
-            return self._send(200, {"organizationUnits": [{"orgUnitPath": x, "name": x.strip("/")} for x in d.get("orgunits", ["/Sales", "/Support"])]})
+            ids = d.get("orgunit_ids") or {}
+            return self._send(200, {"organizationUnits": [
+                {"orgUnitId": ids.get(x, "id" + str(i)), "orgUnitPath": x, "name": x.strip("/")}
+                for i, x in enumerate(d.get("orgunits", ["/Sales", "/Support"]))]})
+        # orgunits.get accepts the orgUnitId: used when the list omits a unit
+        # (the root org unit is not returned by type=all)
+        if "/orgunits/" in path and method == "GET":
+            oid = urllib.parse.unquote(segs[-1])
+            by_id = d.get("orgunit_by_id") or {}
+            if oid in by_id:
+                return self._send(200, {"orgUnitId": oid, "orgUnitPath": by_id[oid], "name": by_id[oid].strip("/")})
+            return self._err(404, "notFound", "org unit not found: " + oid)
         # ---- Data Transfer
         if "/datatransfer/v1/" in path:
             if segs[-1] == "applications":

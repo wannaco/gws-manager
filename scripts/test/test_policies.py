@@ -83,6 +83,7 @@ def main():
 
         st, r = scan()
         check("first scan is a baseline", st == 200 and r.get("baseline") is True, r)
+        base_snap = r.get("snapshotId")
         check("paging: all three policies read", r.get("count") == 3, r)
         check("baseline reports no changes", r.get("changesCount") == 0, r)
         check("baseline fires no webhook", len(hooks()) == 0, hooks())
@@ -130,6 +131,7 @@ def main():
 
         st, r = scan()
         check("scan after changes succeeded", st == 200, r)
+        changed_snap = r.get("snapshotId")
         ch = r.get("changes") or []
         kinds = sorted((c["kind"], c["settingType"], c["field"]) for c in ch)
         check("four changes: 2 changed, 1 added, 1 removed", len(ch) == 4, kinds)
@@ -156,6 +158,26 @@ def main():
         check("csv export has the header and one row per policy", st == 200 and len(lines) == 4, (st, lines[:2]))
         check("csv carries the scope and the value",
               any("settings/gmail.imap_access" in x and "enableImapAccess" in x for x in lines), lines[:3])
+
+        # ── 4b. any two snapshots can be compared ─────────────
+        st, r = api("GET", "/gws/policies/snapshots")
+        snaps = r.get("snapshots") or []
+        check("snapshots are listed newest first",
+              st == 200 and len(snaps) >= 2 and snaps[0]["id"] == changed_snap, snaps[:2])
+        st, r = api("GET", "/gws/policies/diff?a=%s&b=%s" % (base_snap, changed_snap))
+        check("diff between two snapshots returns the 4 changes",
+              st == 200 and r.get("count") == 4, (st, r.get("count")))
+        check("diff names the pair it compared",
+              (r.get("from") or {}).get("id") == base_snap and (r.get("to") or {}).get("id") == changed_snap,
+              (r.get("from"), r.get("to")))
+        chg0 = [c for c in (r.get("changes") or []) if c["kind"] == "changed"][0]
+        check("diff rows are readable", bool(chg0.get("title")) and bool(chg0.get("fieldLabel")), chg0)
+        st, r = api("GET", "/gws/policies/diff?b=" + changed_snap)
+        check("omitting a compares with the snapshot before b",
+              st == 200 and bool((r.get("from") or {}).get("id")) and
+              (r.get("from") or {}).get("id") == (r.get("to") or {}).get("prevId"), r.get("from"))
+        st, r = api("GET", "/gws/policies/diff?a=doesnotexist&b=" + changed_snap)
+        check("unknown snapshot -> 404", st == 404, st)
 
         # ── 5. the webhook fired on the change (and only on the change) ──────
         hk = hooks()
@@ -244,6 +266,10 @@ def main():
         # ── 9. role guard ────────────────────────────────────────────────────
         st, r = api("GET", "/gws/policies", None, "help")
         check("helpdesk role is refused (403)", st == 403, (st, r))
+        st, r = api("GET", "/gws/policies/snapshots", None, "help")
+        check("helpdesk cannot list snapshots (403)", st == 403, st)
+        st, r = api("GET", "/gws/policies/diff", None, "help")
+        check("helpdesk cannot compare snapshots (403)", st == 403, st)
         st, r = api("POST", "/gws/policies/scan", {}, "help")
         check("helpdesk cannot scan (403)", st == 403, (st, r))
         st, r = t.http("GET", t.PB + "/gws/policies", None, None)

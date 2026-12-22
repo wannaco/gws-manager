@@ -132,6 +132,47 @@ routerAdd("POST", "/gws/policies/scan", (e) => {
 
 // ── Change history ───────────────────────────────────────────────────────────
 
+// ── Snapshots + diff between any two of them ────────────────────────────────
+
+routerAdd("GET", "/gws/policies/snapshots", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        e.json(200, { snapshots: p.listSnapshots(e.request.url.query().get("limit")) });
+    } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
+});
+
+// ?a=<from>&b=<to>. b defaults to the latest snapshot, a to the one before b.
+routerAdd("GET", "/gws/policies/diff", (e) => {
+    var h = require(__hooks + "/../lib/helpers.js");
+    var p = require(__hooks + "/../lib/policies.js");
+    if (h.addCorsHeaders(e, "GET, OPTIONS")) return;
+    var u = h.authUser(e); if (!u) return;
+    if (!h.requireAdmin(e, u)) return;
+    var t = h.getUserConfig(e, u.id); if (!t) return;
+    try {
+        var q = e.request.url.query();
+        var bId = q.get("b") || "";
+        var aId = q.get("a") || "";
+        if (!bId) {
+            var latest = p.latestSnapshot();
+            if (latest) bId = latest.id;
+        }
+        if (!aId) {
+            var toRec = p.snapshotById(bId);
+            if (toRec) aId = toRec.get("prevId") || "";
+        }
+        if (!aId || !bId) { e.json(400, { error: "invalid_request", message: "Two snapshots are needed to compare" }); return; }
+        var d = p.diffSnapshots(aId, bId);
+        if (!d) { e.json(404, { error: "snapshot_not_found" }); return; }
+        e.json(200, d);
+    } catch (err) { e.json(500, { error: "internal_error", message: p.errText(err) }); }
+});
+
 routerAdd("GET", "/gws/policies/changes", (e) => {
     var h = require(__hooks + "/../lib/helpers.js");
     var p = require(__hooks + "/../lib/policies.js");

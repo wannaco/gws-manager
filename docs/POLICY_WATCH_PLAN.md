@@ -187,6 +187,18 @@ Real PocketBase against `scripts/test/mock_google.py`, which now serves
 
 ## As built
 
+**Id resolution (the part that took several passes):** `policyQuery.orgUnit` is
+`orgUnits/<id>`, the Directory org units list returns `id:<id>`, and the list
+never contains the root — so `ouKey()` strips both `orgUnits/` and `id:`, the
+list is asked for with `type=allIncludingParent`, and any id still unresolved is
+fetched with `orgunits.get` (which accepts the id; `id:<bare>` first). Group
+scopes resolve through Directory `groups.get` to the group's email, and a CEL
+`query` scope names the `orgUnitId('…')` values it mentions. `labelForScope()`
+is the single place that turns a scope into words, used when a snapshot is
+taken and when stored rows are re-labelled on read. The page logs one line per
+load (`gws-policies: rows=… resolvedOu=… listCount=… gets=… sample=…`) — that
+line is what found the `id:` prefix bug.
+
 - `backend/1795987750_add_policySnapshots.js` — the two collections.
 - `lib/policies.js` — list/normalise/diff/snapshot, the CSV row helper (reuses
   `lib/drive.js`), `scopeError()`. Also the presentation layer: a `SETTINGS`
@@ -216,6 +228,7 @@ Real PocketBase against `scripts/test/mock_google.py`, which now serves
 **Known limits of this cut:**
 
 - The daily cron is fixed at 05:00 UTC, not configurable per tenant yet.
-- Group scopes show the Cloud Identity group id, not the group's email.
 - No "changed since <date>" filter in the UI (the API supports `since`).
+- Setting labels: ~30 setting types have human labels; any other type or field
+  falls back to a humanised version of its identifier.
 - Writes (create/patch/delete a policy) are deliberately not implemented.

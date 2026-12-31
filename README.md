@@ -104,6 +104,10 @@ PocketBase is never published on a host port, so there is no plaintext path to i
 **80 and 443 must be reachable from the internet** so Caddy can complete the ACME
 challenge.
 
+This puts the login page on the public internet. For an admin console that can
+act as every user in your domain, **private access is recommended** instead: see
+[Security best practices](#security-best-practices).
+
 Both variables are enforced: **compose refuses to start without them.** Neither
 has a safe default — an empty `ENCRYPTION_KEY` does not fail loudly, it makes the
 app silently store your Google service-account key in plaintext.
@@ -179,6 +183,140 @@ has to allow `unsafe-inline`. Publishing one untested would
 break the UI, and a loose one is worse than none because it reads as coverage that
 isn't there. If you want a CSP, tune it against your own deployment and tighten
 from there.
+
+## Security best practices
+
+GWS Manager holds a service-account key with **domain-wide delegation**. Whoever
+has that key, or takes over an `admin` account in the app, can act as **any user
+in your Workspace** within the scopes you authorised: read and change mail
+settings, add delegates and forwarding, reach Drive sharing, offboard accounts.
+Google does not let you limit delegation to some users or org units. Treat the
+server as you would a password vault.
+
+### 1. Keep the app off the public internet
+
+An admin console used by a handful of people does not need a public login page.
+`docker-compose.yml` serves the app on the internet at `GWS_DOMAIN`. That works,
+but the login page is then exposed to password spraying, scanners and the next
+vulnerability in the app or PocketBase. **Recommended: reach it only over a
+private network.** A stolen password is then useless without one of your
+admins' enrolled devices, and nothing from the internet can reach the app.
+
+GWS Manager only makes **outbound** calls (to Google and to your webhook), so it
+works unchanged behind a private network. The one inbound path is the onboarding
+API (`POST /gws/onboarding/api/hires`), and only if an HR system creates hires
+through it; see [Inbound API calls](#inbound-api-calls) below.
+
+Both options start the same way: run the published image bound to loopback,
+with your production key in `.env`.
+
+```bash
+cp .env.example .env          # set ENCRYPTION_KEY (see "Before you install")
+echo 'GWS_IMAGE=ghcr.io/wannaco/gws-manager:latest' >> .env
+docker compose -f docker-compose.dev.yml pull
+docker compose -f docker-compose.dev.yml up -d --no-build   # binds 127.0.0.1:8090 only
+```
+
+`docker-compose.dev.yml` falls back to a throwaway `ENCRYPTION_KEY` when none is
+set, so **make sure `.env` has your real key** before it touches production `data/`.
+Nothing is published beyond the server itself; the private network does the rest.
+
+#### Option A — Tailscale
+
+1. Install Tailscale on the server and join it to your tailnet, tagged so access
+   rules can target it:
+   ```bash
+   sudo tailscale up --advertise-tags=tag:gws-manager
+   ```
+2. Turn on **MagicDNS** and **HTTPS certificates** in the Tailscale admin console
+   (DNS page), then publish the app inside the tailnet:
+   ```bash
+   sudo tailscale serve --bg 8090
+   ```
+   It is now at `https://<machine-name>.<your-tailnet>.ts.net`, with a valid
+   certificate, and only reachable from devices on your tailnet.
+3. Restrict who can reach it in the tailnet policy file. Replace the default
+   allow-all rule with grants such as:
+   ```json
+   "tagOwners": { "tag:gws-manager": ["group:it-admins"] },
+   "grants": [
+     { "src": ["group:it-admins"], "dst": ["tag:gws-manager"], "ip": ["443"] }
+   ]
+   ```
+4. Close ports 80 and 443 on the server's firewall if nothing else uses them.
+
+#### Option B — Cloudflare Tunnel, limited to your Zero Trust devices
+
+1. In Cloudflare Zero Trust, create a tunnel and install `cloudflared` on the
+   server as a service. The tunnel connects outward, so the server needs **no
+   open inbound ports**, and Caddy is not needed.
+2. Give the tunnel a hostname (for example `gws.example.com`) pointing at
+   `http://localhost:8090`. If `cloudflared` runs in Docker instead, connect it
+   to the compose network and use `http://gws:8090`.
+3. Create an **Access application** for that hostname with a policy that
+   *includes* your admin group and *requires* **Gateway**, so only devices
+   enrolled in your organisation with the **WARP client** get through.
+   Cloudflare blocks everyone else at its edge; nothing reaches your server.
+4. Enrol your admins' devices with WARP.
+
+**Fully private variant:** if the server has a private network address, publish
+the app on that address instead of loopback (a compose override with
+`ports: ["<private-ip>:8090:8090"]`), add a **private network** route for it in
+the tunnel, and allow only your admin group in a Gateway network policy. There
+is then no public hostname at all. Never bind a public address.
+
+In every case, make sure the server's firewall doesn't also serve the app
+directly on ports 80/443.
+
+#### Inbound API calls
+
+If an HR system calls the onboarding API, give it its own narrow path rather
+than opening the whole app:
+
+- put that system on the private network too (a Tailscale node or WARP), or
+- publish **only** `/gws/onboarding/api/hires` through Cloudflare Access with a
+  [service token](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/),
+  and keep everything else private.
+
+API tokens are created in the app, shown once, and can be revoked there.
+
+### 2. One service account, the smallest scope list
+
+- Use a **dedicated** Google Cloud project or service account for GWS Manager.
+  Don't reuse one shared with GAM, scripts or other tools: rotating the key for
+  one tool then breaks the others, and a leak anywhere exposes all of them.
+- Authorise **only the scopes for the features you use**. Leave out a
+  feature's scopes if you don't use it; onboarding and offboarding name the
+  missing scope if you later try a step that needs it.
+
+### 3. Protect the key
+
+- Set `ENCRYPTION_KEY` (the stored service-account key is encrypted with it) and
+  keep it **outside** the server and its backups. See
+  [Before you install](#before-you-install-create-your-encryption-key).
+- After uploading the JSON key in **Settings**, delete the downloaded file from
+  your laptop and Downloads folder.
+- **Delete unused keys** in Google Cloud (IAM → Service accounts → Keys). Keys
+  don't expire by default; an old copy still works until it is deleted.
+- Keep the organisation policy that **disables service-account key creation**
+  enforced everywhere except this project. It is on by default for Google Cloud
+  organisations created since 2024.
+
+### 4. Limit who is an `admin`
+
+Give helpdesk staff the `user` role (see [App roles](#app-roles-user-and-admin)).
+Only `admin` accounts can change who can read a mailbox, run offboarding, or
+replace the key. Protect the PocketBase dashboard (`/_/`) the same way: it can
+read the database, so it should never be reachable from the internet either.
+
+### 5. Review delegation regularly
+
+In the Admin console, **Security → Access and data control → API controls →
+Manage domain-wide delegation** lists every client ID that can act as your
+users. Check that GWS Manager's entry has only the scopes you expect, and remove
+entries nobody can account for. Do the same after uninstalling any tool.
+
+More background: [Domain-wide delegation in Google Workspace: how far one key reaches](https://thinkcloud.dev/blog/google-workspace-domain-wide-delegation-blast-radius/).
 
 ## Quick Start (bare metal)
 
